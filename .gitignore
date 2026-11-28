@@ -1,0 +1,30 @@
+.gradle/
+build/
+local.properties
+*.apk
+*.keystore
+*.jks
+# Release key: path, alias and passwords - never committed.
+keystore.properties
+app/libs/*.aar
+# gomobile writes a sources jar next to the AAR.
+app/libs/*.jar
+# Signing material and secrets in any form, and build outputs that carry a signature.
+*.p12
+*.pfx
+*.pem
+*.key
+.env*
+*.aab
+*.idsig
+app/release/
+CLAUDE.local.md
+# tools/sign-release.sh settings for this machine: signing host and paths.
+tools/sign-release.local
+.idea/
+.kotlin/
+.cxx/
+# Claude Code: local overrides and session worktrees stay on this machine.
+.claude/settings.local.json
+.claude/worktrees/
+cleanup-eval-report.md

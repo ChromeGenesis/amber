@@ -1,0 +1,495 @@
+package app.amethyst.ui.screen
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.amethyst.R
+import app.amethyst.Texts
+import app.amethyst.core.engine.DownloadNotice
+import app.amethyst.core.engine.ModelDownload
+import app.amethyst.core.engine.SttFailure
+import app.amethyst.core.onboarding.AmberVariant
+import app.amethyst.core.onboarding.OtherAmbers
+import app.amethyst.core.settings.AmethystSettings
+import app.amethyst.core.settings.AppCleanupMode
+import app.amethyst.core.settings.AppEngineMode
+import app.amethyst.core.settings.AppProfile
+import app.amethyst.core.stats.StatsSummary
+import app.amethyst.core.update.UpdateNotice
+import app.amethyst.dictation.DictationState
+import app.amethyst.ui.AccessibilityConsentDialog
+import app.amethyst.ui.AmberIcons
+import app.amethyst.ui.DictateOrb
+import app.amethyst.ui.GhostButton
+import app.amethyst.ui.Hint
+import app.amethyst.ui.NavRow
+import app.amethyst.ui.PageGutter
+import app.amethyst.ui.PrimaryButton
+import app.amethyst.ui.ProgressLine
+import app.amethyst.ui.RestrictedSettingsSteps
+import app.amethyst.ui.RowDivider
+import app.amethyst.ui.SectionCard
+import app.amethyst.ui.SettingsGroup
+import app.amethyst.ui.SetupActions
+import app.amethyst.ui.SetupState
+import app.amethyst.ui.PendingModel
+import app.amethyst.ui.PendingModelNote
+import app.amethyst.ui.StatusRow
+import app.amethyst.ui.TrustBadge
+import app.amethyst.ui.engineName
+import app.amethyst.ui.theme.AmberPalette
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Hearth: one quiet home. The engine on top, the flame alone in the middle, a row with today's
+ * numbers that opens the statistics, and the test field. Setup shows above the flame until
+ * it is done, reliability only while something is open; diagnostics live in the settings.
+ */
+@Composable
+fun HomeScreen(
+    setup: SetupState,
+    actions: SetupActions,
+    settings: AmethystSettings,
+    dictationState: StateFlow<DictationState>,
+    stats: StatsSummary?,
+    /** The active engine's download, while it runs: the flame cannot dictate yet. */
+    download: ModelDownload?,
+    onStartTest: () -> Unit,
+    onStopTest: () -> Unit,
+    onOpenRecognition: () -> Unit,
+    onOpenCleanup: () -> Unit,
+    onOpenStats: () -> Unit,
+    onOpenActiveEngine: () -> Unit,
+    onInstallLanguage: () -> Unit,
+    onUseLocalWhisper: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** A newer Amber on GitHub, until dismissed; only ever on the GitHub build. */
+    update: UpdateNotice? = null,
+    onDownloadUpdate: (UpdateNotice) -> Unit = {},
+    onDismissUpdate: (UpdateNotice) -> Unit = {},
+    /** The recognition chosen for this phone that still waits for its model; Android's stands in. */
+    pending: PendingModel? = null,
+) {
+    val testField = remember { FocusRequester() }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = PageGutter)
+            .padding(bottom = 32.dp),
+    ) {
+        // First run: nothing else matters until these two are done.
+        AnimatedVisibility(
+            visible = !setup.ready,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut(tween(250)) + shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+        ) {
+            Column {
+                SetupCard(setup, actions, Modifier)
+                // Back from Android's settings without the service, on an install Android may lock.
+                if (setup.accessibilityTried && setup.restrictedSettings) RestrictedSettingsSteps(actions.openAppInfo)
+            }
+        }
+
+        if (update != null) UpdateCard(update, { onDownloadUpdate(update) }, { onDismissUpdate(update) })
+
+        if (setup.otherAmbers.isNotEmpty()) OtherAmbersCard(setup.otherAmbers, actions.openAccessibilityList)
+
+        EngineGroup(settings, onOpenRecognition, onOpenCleanup)
+
+        // Said here too: someone who skipped the introduction never saw its last step.
+        if (pending != null) PendingModelNote(pending, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp))
+
+        // Collected here, not at the root: the amplitude changes 50 times a second while
+        // listening, and only the flame and its status line need to follow it.
+        OrbArea(dictationState, setup.ready, download, testField, onStartTest, onStopTest, onInstallLanguage, onUseLocalWhisper, onOpenActiveEngine)
+
+        if (settings.stats.keep) TodayRow(stats, onOpenStats)
+
+        TestFieldCard(testField, Modifier)
+
+        val reliable = setup.micServiceRunning && setup.notificationsGranted && setup.batteryUnrestricted
+        if (setup.ready && !reliable) ReliabilitySection(setup, actions)
+    }
+}
+
+@Composable
+private fun OrbArea(
+    dictationState: StateFlow<DictationState>,
+    ready: Boolean,
+    download: ModelDownload?,
+    testField: FocusRequester,
+    onStartTest: () -> Unit,
+    onStopTest: () -> Unit,
+    onInstallLanguage: () -> Unit,
+    onUseLocalWhisper: () -> Unit,
+    onOpenActiveEngine: () -> Unit,
+) {
+    val dictation by dictationState.collectAsStateWithLifecycle()
+    val running = dictation !is DictationState.Idle &&
+        dictation !is DictationState.Failed &&
+        dictation !is DictationState.Done &&
+        dictation !is DictationState.Commanded
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        DictateOrb(
+            state = dictation,
+            enabled = ready,
+            size = 112.dp,
+            onClick = {
+                if (running) {
+                    onStopTest()
+                } else {
+                    // The words are typed into whatever has focus, so make sure it is
+                    // the test field and not nothing.
+                    runCatching { testField.requestFocus() }
+                    onStartTest()
+                }
+            },
+        )
+        StatusLine(
+            state = dictation,
+            ready = ready,
+            download = download,
+            onInstallLanguage = onInstallLanguage,
+            onUseLocalWhisper = onUseLocalWhisper,
+            onOpenActiveEngine = onOpenActiveEngine,
+        )
+    }
+}
+
+/**
+ * Which engine dictates and where the voice goes, and below it who tidies the text when anyone
+ * does - it may go further than the recording. Each row leads to its own choice.
+ */
+@Composable
+private fun EngineGroup(settings: AmethystSettings, onOpenRecognition: () -> Unit, onOpenCleanup: () -> Unit) {
+    val active = settings.activeEngine
+    val cleanup = settings.cleanupSummary()
+    val cleanupEngine = settings.cleanupEngine()
+    // Apps with a cleanup model of their own send text where the rows above may not say.
+    val ownModels = settings.profiles.filter { it.appCleanup.mode == AppCleanupMode.MODEL && settings.cleanupEngine(it.appCleanup.choice) != null }
+    val ownWeakest = ownModels.mapNotNull { settings.cleanupEngine(it.appCleanup.choice)?.trustLevelForDisplay() }.maxByOrNull { it.strictness }
+    // Apps with a speech recognition of their own send the voice where the first row may not say.
+    fun ownEngine(profile: AppProfile) = settings.engines.firstOrNull { it.id == profile.appEngine.engineId }
+    val ownEngines = settings.profiles.filter { it.appEngine.mode == AppEngineMode.ENGINE && ownEngine(it) != null }
+    val ownEngineWeakest = ownEngines.mapNotNull { ownEngine(it)?.trustLevelForDisplay() }.maxByOrNull { it.strictness }
+    SettingsGroup(label = null) {
+        NavRow(
+            title = active?.let { engineName(it) } ?: stringResource(R.string.home_no_engine),
+            summary = null,
+            icon = AmberIcons.Mic,
+            titleColor = if (active == null) AmberPalette.Error else AmberPalette.Text,
+            below = active?.let { { TrustBadge(it.trustLevelForDisplay()) } },
+            onClick = onOpenRecognition,
+        )
+        if (ownEngineWeakest != null) {
+            RowDivider()
+            NavRow(
+                title = stringResource(R.string.home_own_recognition),
+                summary = stringResource(R.string.home_own_cleanup_in, ownEngines.joinToString { it.label }),
+                icon = AmberIcons.Palette,
+                summaryMaxLines = 2,
+                below = { TrustBadge(ownEngineWeakest) },
+                onClick = onOpenRecognition,
+            )
+        }
+        if (cleanup != null && cleanupEngine != null) {
+            RowDivider()
+            NavRow(
+                title = stringResource(R.string.settings_cleanup),
+                summary = cleanup,
+                icon = AmberIcons.AutoFix,
+                // Where the text goes: said in full, not cut off.
+                summaryMaxLines = 2,
+                below = { TrustBadge(cleanupEngine.trustLevelForDisplay()) },
+                onClick = onOpenCleanup,
+            )
+        }
+        if (ownWeakest != null) {
+            RowDivider()
+            NavRow(
+                title = stringResource(R.string.home_own_cleanup),
+                summary = stringResource(R.string.home_own_cleanup_in, ownModels.joinToString { it.label }),
+                icon = AmberIcons.Palette,
+                summaryMaxLines = 2,
+                below = { TrustBadge(ownWeakest) },
+                onClick = onOpenCleanup,
+            )
+        }
+    }
+}
+
+/** A newer Amber is out: where to get it, or away with it until the next version. */
+@Composable
+private fun UpdateCard(notice: UpdateNotice, onDownload: () -> Unit, onDismiss: () -> Unit) {
+    SettingsGroup(label = null) {
+        NavRow(
+            title = stringResource(R.string.update_available_title, notice.version),
+            summary = stringResource(R.string.installs_over),
+            icon = AmberIcons.Download,
+            summaryMaxLines = 2,
+            trailing = null,
+            onClick = null,
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GhostButton(stringResource(R.string.dismiss), onDismiss, color = AmberPalette.Muted)
+            PrimaryButton(stringResource(R.string.download), onDownload)
+        }
+    }
+}
+
+/**
+ * Another Amber's service is on beside this one (the debug build, say): both show a bubble and
+ * both react to the keyboard and the field, so things go wrong at random. Home and Diagnostics.
+ */
+@Composable
+fun OtherAmbersCard(others: List<AmberVariant>, onOpenSettings: () -> Unit) {
+    val notice = Texts.otherAmbers(LocalContext.current, others) ?: return
+    SettingsGroup(label = null) {
+        NavRow(
+            title = if (others.size == 1) stringResource(R.string.other_ambers_two)
+            else stringResource(R.string.other_ambers_title, others.size + 1),
+            summary = stringResource(R.string.other_ambers_summary, notice),
+            icon = AmberIcons.Info,
+            summaryMaxLines = 3,
+            trailing = null,
+            onClick = null,
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            PrimaryButton(stringResource(R.string.open_accessibility_settings), onOpenSettings)
+        }
+    }
+}
+
+/** Today in one row - the door to the statistics. */
+@Composable
+private fun TodayRow(stats: StatsSummary?, onOpenStats: () -> Unit) {
+    val (title, summary) = when {
+        stats == null || stats.isEmpty -> stringResource(R.string.home_no_dictations) to stringResource(R.string.home_counted_here)
+        stats.dictationsToday == 0 -> stringResource(R.string.home_nothing_today) to
+            stringResource(R.string.home_words_so_far, formatCount(stats.totalWords), daysInARow(stats.streakDays))
+        else -> stringResource(R.string.home_words_today, formatCount(stats.wordsToday)) to
+            (pluralStringResource(R.plurals.home_dictations_today, stats.dictationsToday, stats.dictationsToday) + " · " + formatMinutesSaved(stats.minutesSavedToday))
+    }
+    SettingsGroup(label = null) {
+        NavRow(title, summary, icon = AmberIcons.BarChart, onClick = onOpenStats)
+    }
+}
+
+@Composable
+private fun ReliabilitySection(setup: SetupState, actions: SetupActions) {
+    SectionCard(
+        title = stringResource(R.string.settings_reliability),
+        subtitle = stringResource(R.string.reliability_subtitle),
+    ) {
+        ReliabilityRows(setup, actions)
+    }
+}
+
+/** The three things that keep the microphone available in the background. */
+@Composable
+fun ReliabilityRows(setup: SetupState, actions: SetupActions) {
+    StatusRow(
+        label = stringResource(R.string.reliability_mic_service),
+        description = stringResource(R.string.reliability_mic_service_note),
+        done = setup.micServiceRunning,
+        actionLabel = stringResource(R.string.start),
+        onAction = actions.startMicService,
+    )
+    StatusRow(
+        label = stringResource(R.string.reliability_notifications),
+        description = stringResource(R.string.reliability_notifications_note),
+        done = setup.notificationsGranted,
+        actionLabel = stringResource(R.string.allow),
+        onAction = actions.requestNotifications,
+    )
+    StatusRow(
+        label = stringResource(R.string.reliability_battery),
+        description = stringResource(R.string.reliability_battery_note),
+        done = setup.batteryUnrestricted,
+        actionLabel = stringResource(R.string.open),
+        onAction = actions.openBattery,
+    )
+}
+
+@Composable
+private fun StatusLine(
+    state: DictationState,
+    ready: Boolean,
+    download: ModelDownload?,
+    onInstallLanguage: () -> Unit,
+    onUseLocalWhisper: () -> Unit,
+    onOpenActiveEngine: () -> Unit,
+) {
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it::class },
+        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+        label = "status",
+    ) { current ->
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (current) {
+                DictationState.Idle -> when {
+                    !ready -> Hint(stringResource(R.string.home_finish_setup))
+                    download != null -> {
+                        Hint(Texts.download(LocalContext.current, download), AmberPalette.Text)
+                        val fraction = (download as? ModelDownload.Running)
+                            ?.let { if (it.total > 0) it.received.toFloat() / it.total else 0f }
+                        ProgressLine(fraction, Modifier.padding(horizontal = 48.dp))
+                    }
+                    else -> Hint(stringResource(R.string.home_tap_and_speak))
+                }
+
+                DictationState.Starting -> Hint(stringResource(R.string.home_opening_mic), AmberPalette.Text)
+
+                is DictationState.Listening -> {
+                    Hint(stringResource(if (current.paused) R.string.home_paused else R.string.home_listening), AmberPalette.Text)
+                    current.partial?.takeIf { it.isNotBlank() }?.let { partial ->
+                        Text(
+                            partial,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AmberPalette.Text,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                is DictationState.Transcribing -> Hint(stringResource(R.string.home_writing), AmberPalette.Text)
+
+                is DictationState.Done -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TrustBadge(current.transcript.trustLevel)
+                        Hint(stringResource(R.string.home_done, current.transcript.latencyMs, current.strategy.label()))
+                    }
+                }
+
+                is DictationState.Commanded -> Hint(stringResource(R.string.home_command, current.did), AmberPalette.Text)
+
+                is DictationState.Failed -> {
+                    Text(
+                        current.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AmberPalette.Error,
+                        textAlign = TextAlign.Center,
+                    )
+                    when (current.remedy) {
+                        SttFailure.Remedy.INSTALL_LANGUAGE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton(stringResource(R.string.home_get_language_pack), onInstallLanguage)
+                            GhostButton(stringResource(R.string.home_use_whisper), onUseLocalWhisper)
+                        }
+
+                        SttFailure.Remedy.DOWNLOAD_MODEL -> PrimaryButton(stringResource(R.string.home_download_model), onOpenActiveEngine)
+
+                        null -> Unit
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupCard(setup: SetupState, actions: SetupActions, modifier: Modifier) {
+    // What the service reads and does, said before Android asks - and agreed to, not just scrolled past.
+    var disclosing by remember { mutableStateOf(false) }
+    if (disclosing) {
+        AccessibilityConsentDialog(
+            restricted = setup.restrictedSettings,
+            onAgree = {
+                disclosing = false
+                actions.openAccessibility()
+            },
+            onDismiss = { disclosing = false },
+        )
+    }
+    SectionCard(
+        title = stringResource(R.string.setup_title),
+        subtitle = stringResource(R.string.setup_subtitle),
+        modifier = modifier,
+    ) {
+        StatusRow(
+            label = stringResource(R.string.setup_microphone),
+            description = stringResource(R.string.setup_microphone_note),
+            done = setup.microphoneGranted,
+            actionLabel = stringResource(R.string.allow),
+            onAction = actions.requestMicrophone,
+        )
+        StatusRow(
+            label = stringResource(R.string.setup_accessibility),
+            description = if (setup.accessibilityTried) {
+                stringResource(R.string.setup_accessibility_tried, stringResource(R.string.accessibility_label))
+            } else {
+                stringResource(R.string.setup_accessibility_note)
+            },
+            done = setup.accessibilityEnabled,
+            actionLabel = stringResource(R.string.open),
+            onAction = { disclosing = true },
+        )
+    }
+}
+
+@Composable
+private fun app.amethyst.core.insert.InsertionStrategy.label(): String = stringResource(
+    when (this) {
+        app.amethyst.core.insert.InsertionStrategy.COMMIT_TEXT -> R.string.strategy_typed
+        app.amethyst.core.insert.InsertionStrategy.SET_TEXT -> R.string.strategy_set
+        app.amethyst.core.insert.InsertionStrategy.PASTE -> R.string.strategy_pasted
+        app.amethyst.core.insert.InsertionStrategy.CLIPBOARD_ONLY -> R.string.strategy_clipboard
+    },
+)

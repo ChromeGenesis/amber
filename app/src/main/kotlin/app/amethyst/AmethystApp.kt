@@ -1,0 +1,352 @@
+package app.amethyst
+
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import app.amethyst.accessibility.AmethystAccessibilityService
+import app.amethyst.accessibility.ReturnToAmber
+import app.amethyst.apps.LauncherList
+import app.amethyst.core.bubble.BubbleEvent
+import app.amethyst.core.dictation.DictationLog
+import app.amethyst.core.engine.AmberAddress
+import app.amethyst.core.engine.EngineKind
+import app.amethyst.core.engine.EngineRouting
+import app.amethyst.core.engine.KeyBinding
+import app.amethyst.core.engine.RecognitionEstimate
+import app.amethyst.core.engine.whisper.WhisperModels
+import app.amethyst.core.net.HttpTransport
+import app.amethyst.core.net.OkHttpTransport
+import app.amethyst.core.settings.AmethystSettings
+import app.amethyst.core.settings.EngineConfig
+import app.amethyst.data.EstimateStore
+import app.amethyst.data.PhoneLocales
+import app.amethyst.data.SecretStore
+import app.amethyst.data.SettingsStore
+import app.amethyst.data.StatsStore
+import app.amethyst.data.StrategyStore
+import app.amethyst.dictation.DictationController
+import app.amethyst.engine.AmberCatalogRefresher
+import app.amethyst.engine.EngineFactory
+import app.amethyst.engine.FirstRunSetup
+import app.amethyst.engine.ModelDownloads
+import app.amethyst.engine.NativeWhisperRuntime
+import app.amethyst.engine.OpusEncoder
+import app.amethyst.engine.ParakeetModelStore
+import app.amethyst.engine.SherpaRuntime
+import app.amethyst.engine.TinfoilVerifier
+import app.amethyst.engine.WhisperModelStore
+import app.amethyst.update.UpdateChecker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class AmethystApp : Application() {
+
+    lateinit var graph: Graph
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        graph = Graph(this)
+        app.amethyst.engine.AndroidOnDeviceEngine.detectOnDeviceSpeech(this)
+        // A recording a dying process left in the Opus scratch file goes; file I/O, so not here.
+        graph.appScope.launch(Dispatchers.IO) { graph.opusEncoder.clearLeftovers() }
+    }
+
+    /**
+     * The models are the largest thing in this process. When the system is about to start
+     * killing apps, giving them back is cheaper for the user than losing the service.
+     *
+     * Only on real memory pressure: UI_HIDDEN and BACKGROUND are numerically higher but only
+     * mean the screens went away - the bubble still dictates, and the idle release handles
+     * the rest. And never here on the main thread: a running transcription holds the model's
+     * lock, and waiting for it would freeze the bubble.
+     */
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE) {
+            graph.releaseModelsWhenIdle()
+        }
+    }
+
+    companion object {
+        fun graph(context: Context): Graph =
+            (context.applicationContext as AmethystApp).graph
+    }
+}
+
+/**
+ * Hand-written service locator.
+ *
+ * The accessibility service, the proxy activity and the UI all need the same few objects and
+ * none of them is created by us, so a DI framework would buy little here. Keeping it explicit
+ * also keeps the dependency list short, which matters for an app that asks for accessibility
+ * and microphone access.
+ */
+class Graph(app: Application) {
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val settingsStore = SettingsStore(app)
+    val strategyStore = StrategyStore(app)
+
+    /**
+     * Lazy on purpose. Building this generates or unwraps a keystore-backed master key and
+     * initialises Tink - the slowest thing in the app on a first launch. In
+     * Application.onCreate it would delay the first frame for everyone, including users who
+     * never configure a cloud engine at all.
+     */
+    val secretStore: SecretStore by lazy { SecretStore(app) }
+
+    /** Synchronously readable settings, for the service paths that cannot suspend. */
+    val settings: StateFlow<AmethystSettings> = settingsStore.settings
+        .stateIn(appScope, SharingStarted.Eagerly, AmethystSettings.defaults(PhoneLocales.tags()))
+
+    /**
+     * The stored settings, null until DataStore has answered. [settings] starts on the defaults,
+     * which would show a fresh install's introduction to everyone for a moment; the start screen
+     * is decided from this instead.
+     */
+    val loadedSettings: StateFlow<AmethystSettings?> = settingsStore.settings
+        .stateIn(appScope, SharingStarted.Eagerly, null)
+
+    val whisperRuntime = NativeWhisperRuntime(app)
+
+    val whisperModels: WhisperModelStore by lazy { WhisperModelStore(app, appScope, whisperRuntime) }
+
+    val sherpaRuntime = SherpaRuntime()
+
+    val parakeetModels: ParakeetModelStore by lazy { ParakeetModelStore(app, appScope, sherpaRuntime) }
+
+    /** The introduction's downloads, and whether the active engine is still waiting for one. */
+    val modelDownloads: ModelDownloads by lazy { ModelDownloads(app, parakeetModels, whisperModels) }
+
+    /** What the Tinfoil verifier did lately, newest first, for the engine screen's debug section. */
+    val tinfoilLog = MutableStateFlow<List<String>>(emptyList())
+
+    /** One per process, so its cache of proofs spans dictations. */
+    val tinfoilVerifier: TinfoilVerifier by lazy { TinfoilVerifier(tinfoilLog) }
+
+    /** One HTTP client for the engines and the model lists, so they share connections. */
+    val httpTransport: HttpTransport by lazy { OkHttpTransport() }
+
+    /** Compresses recordings for Amber servers that take Ogg Opus. */
+    val opusEncoder = OpusEncoder(app)
+
+    // Lazy too, so that merely building the graph does not force the secret store open.
+    val engineFactory: EngineFactory by lazy {
+        EngineFactory(
+            app, httpTransport, secretStore, whisperModels, whisperRuntime, tinfoilVerifier, parakeetModels, sherpaRuntime,
+            encoder = opusEncoder,
+            settings = { settings.value },
+            compressionRefused = { engineId, baseUrl -> amberCatalogs.compressionRefused(engineId, baseUrl) },
+        )
+    }
+
+    /** The model lists of Amber PCs and Amber Servers, fetched in the background. */
+    val amberCatalogs: AmberCatalogRefresher by lazy {
+        AmberCatalogRefresher(
+            appScope, httpTransport,
+            { engine -> secretStore.get(engine.apiKeyAlias)?.takeIf { KeyBinding.allows(engine) } },
+            { settings.value }, settingsStore::update,
+        )
+    }
+
+    /**
+     * The update check of the GitHub build: at most once a day, when Amber's screen opens or the
+     * service connects. Every other build never asks. Built with the graph, so which build this
+     * is gets read on the IO pool right at the start, before any screen needs it.
+     */
+    val updates = UpdateChecker(app, appScope, { httpTransport }, loadedSettings, settingsStore::update)
+
+    /** The launcher's apps for voice commands and the app pickers, read once until a package changes. */
+    val launcherList = LauncherList(app)
+
+    /** What a new install is given without being asked, and the recognition that waits for its model. */
+    val firstRun = FirstRunSetup(app, appScope, settingsStore, loadedSettings, { modelDownloads }, launcherList)
+
+    /**
+     * How long recognition, upload and cleanup take per engine and model on this phone, for the
+     * progress ring; kept across restarts, read on the IO pool.
+     */
+    val recognitionEstimate = RecognitionEstimate()
+    private val estimateStore = EstimateStore(app)
+
+    init {
+        appScope.launch(Dispatchers.IO) { recognitionEstimate.restore(estimateStore.load()) }
+        appScope.launch(Dispatchers.IO) { moveAmberPathKeys() }
+    }
+
+    /**
+     * An Amber PC or Amber Server stored with its key in the address's path gets the two apart,
+     * once: the key into the encrypted store first, then the address without it. Done again on
+     * every start until nothing is left to move, so a crash between the two loses nothing.
+     */
+    private suspend fun moveAmberPathKeys() {
+        try {
+            val (_, moves) = AmberAddress.movePathKeys(settingsStore.settings.first())
+            if (moves.isEmpty()) return
+            moves.forEach { move -> secretStore.put(move.alias, move.key) }
+            settingsStore.update { AmberAddress.movePathKeys(it).first }
+            // Never the address or the key: only that it happened.
+            android.util.Log.i("Amber", "moved the key out of ${moves.size} Amber server address(es)")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("Amber", "Amber server keys not moved: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** Keeps what [recognitionEstimate] learned, off the caller's thread. */
+    fun saveEstimates() {
+        val rates = recognitionEstimate.snapshot()
+        appScope.launch(Dispatchers.IO) { estimateStore.save(rates) }
+    }
+
+    /** What the keyboard tracker decided lately, newest first, for the diagnostics card. */
+    val keyboardLog = MutableStateFlow<List<String>>(emptyList())
+
+    /** Outcomes of the last dictations, for the diagnostics card. */
+    val dictationLog = DictationLog()
+
+    /** Counts and timings of every dictation, for the statistics; never text or audio. */
+    val stats = StatsStore(app, appScope)
+
+    /**
+     * What the bubble just did - a dictation inserted, a quick action run, a dock - for the
+     * introduction's practice step, the only one listening. No replay: with nobody listening
+     * an event is simply gone. Emitted with tryEmit, from any thread.
+     */
+    val bubbleEvents = MutableSharedFlow<BubbleEvent>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    val dictation = DictationController(app, this, appScope)
+
+    /** Set by the accessibility service while it is connected; null means no insertion path. */
+    @Volatile
+    var accessibilityService: AmethystAccessibilityService? = null
+
+    /** Brings Amber back from Android's settings once what it sent the user for is on. */
+    val returnToAmber = ReturnToAmber(app, appScope) { accessibilityService }
+
+    private var releaseJob: Job? = null
+
+    @Volatile
+    private var lastDictationAt = 0L
+
+    /**
+     * Builds what the first dictation after a process start would otherwise build while the
+     * bubble says "Starting": the secret store (keystore, Tink, the list of stored keys), the
+     * HTTP client and the engine factory - and, with voice commands on, the launcher list. On
+     * the IO pool, called when the accessibility service connects; a failure here only means
+     * the first dictation builds them itself, as it always did.
+     */
+    fun warmUp() {
+        appScope.launch(Dispatchers.IO) {
+            runCatching { engineFactory }
+                .onFailure { android.util.Log.w("Amber", "warm-up of the engine factory failed: ${it.javaClass.simpleName}") }
+            if (loadedSettings.filterNotNull().first().commandsEnabled) {
+                runCatching { launcherList.appsBlocking() }
+                    .onFailure { android.util.Log.w("Amber", "warm-up of the launcher list failed: ${it.javaClass.simpleName}") }
+            }
+        }
+    }
+
+    /**
+     * The speech recognition for a dictation into [packageName]: the app's own while it is
+     * ready, else the one for every app ([EngineRouting]).
+     */
+    fun engineFor(packageName: String?): EngineRouting.Decision =
+        EngineRouting.decide(settings.value, packageName, { secretStore.has(it) }, ::modelReady)
+
+    /** Whether a model on the phone is downloaded; an engine elsewhere needs none. */
+    fun modelReady(config: EngineConfig): Boolean = when (config.kind) {
+        EngineKind.LOCAL_SHERPA -> parakeetModels.isReady()
+        EngineKind.WHISPER_CPP -> whisperModels.isReady(config.modelId ?: WhisperModels.default.id)
+        else -> true
+    }
+
+    /**
+     * A field gained focus, in the app [packageName] names - asked only when needed. Preloads
+     * that app's speech recognition, only for someone who dictated a moment ago.
+     */
+    fun textFieldFocused(packageName: () -> String?) {
+        if (SystemClock.elapsedRealtime() - lastDictationAt < RECENT_DICTATION_MS) prepareForDictation(engineFor(packageName()).engine)
+    }
+
+    /** A dictation with [engine] starts: its model loads while the user is still speaking. */
+    fun dictationStarting(engine: EngineConfig?) {
+        lastDictationAt = SystemClock.elapsedRealtime()
+        prepareForDictation(engine)
+    }
+
+    /**
+     * Loads the Whisper model in the background so the transcription does not also pay for
+     * reading it, and lets [scheduleModelRelease] give the memory back when nobody dictates.
+     * Holding up to 1 GB around the clock would keep the process heavy and make Android more
+     * eager to kill the service.
+     *
+     * Not on every focused text field: that read 80-570 MB from flash and built the graph each
+     * time someone opened a chat after a few idle minutes, whether they dictated or not. A
+     * dictation starts loading at the first tap instead, in parallel with the recording,
+     * which for the FUTO models is done long before the user stops talking.
+     */
+    private fun prepareForDictation(engine: EngineConfig?) {
+        if (engine == null) return
+        if (engine.kind == EngineKind.LOCAL_SHERPA) {
+            if (!parakeetModels.isReady()) return
+            appScope.launch(sherpaRuntime.dispatcher) {
+                runCatching { sherpaRuntime.ensureLoaded(parakeetModels.dir.path) }
+                    .onFailure { android.util.Log.w("Amber", "parakeet warm-up failed", it) }
+            }
+            scheduleModelRelease()
+            return
+        }
+        if (engine.kind != EngineKind.WHISPER_CPP) return
+        val modelId = engine.modelId ?: WhisperModels.default.id
+        if (!whisperModels.isReady(modelId)) return
+        // On the whisper thread: the CPU pool is created with the first load and its workers
+        // inherit that thread's priority.
+        appScope.launch(whisperRuntime.dispatcher) {
+            runCatching { whisperRuntime.ensureLoaded(whisperModels.fileFor(modelId).path) }
+                .onFailure { android.util.Log.w("Amber", "whisper warm-up failed", it) }
+        }
+        scheduleModelRelease()
+    }
+
+    fun scheduleModelRelease() {
+        releaseJob?.cancel()
+        releaseJob = appScope.launch {
+            delay(MODEL_IDLE_RELEASE_MS)
+            releaseModelsWhenIdle()
+        }
+    }
+
+    /**
+     * Frees both models on their own threads - queued behind any running inference rather
+     * than blocking the caller on its lock - unless a dictation is using one right now.
+     */
+    fun releaseModelsWhenIdle() {
+        if (dictation.isRunning) return
+        appScope.launch(whisperRuntime.dispatcher) { if (!dictation.isRunning) whisperRuntime.release() }
+        appScope.launch(sherpaRuntime.dispatcher) { if (!dictation.isRunning) sherpaRuntime.release() }
+    }
+
+    private companion object {
+        const val MODEL_IDLE_RELEASE_MS = 3 * 60 * 1000L
+
+        /** Someone who dictated this recently is likely to again in the next field. */
+        const val RECENT_DICTATION_MS = 10 * 60 * 1000L
+    }
+}
