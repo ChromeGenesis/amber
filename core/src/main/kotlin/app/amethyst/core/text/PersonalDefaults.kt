@@ -9,7 +9,7 @@ package app.amethyst.core.text
  * this build is tuned for. Short enough to leave room for Amber's own rules and examples.
  */
 object PersonalDefaults {
-    const val CLEANUP_INSTRUCTION: String = """
+    val CLEANUP_INSTRUCTION: String = """
         This dictation is for the TrademumWeb and Genesis projects. Spell these exactly:
         Trademum Insight, Stats screen, Net P&L, P&L, Morphic card, OpenCode, Groq, Whisper.
         Treat a close-sounding word in context as one of these names when the sentence otherwise

@@ -250,7 +250,7 @@ object EnginePresets {
      * What "Add speech recognition" offers: the phone's own, Tinfoil, and a server. The single
      * server presets (own server, Groq, OpenAI) stay in [all] for the engines added before.
      */
-    val offered: List<EnginePreset> get() = listOf(ANDROID_ON_DEVICE, LOCAL_WHISPER, LOCAL_PARAKEET, TINFOIL, SERVER)
+    val offered: List<EnginePreset> get() = listOf(ANDROID_ON_DEVICE, SERVER, TINFOIL)
 
     val all: List<EnginePreset> = listOf(
         ANDROID_ON_DEVICE,

@@ -12,25 +12,11 @@ plugins {
  * AAR that puts the library into the APK, so what sherpa-onnx is compiled against and what ships
  * cannot drift apart. Unpacked before any CMake task runs.
  */
-val onnxRuntimeAar: Configuration by configurations.creating {
-    isCanBeConsumed = false
-    isTransitive = false
-}
-val onnxRuntimeDir = layout.buildDirectory.dir("onnxruntime")
-val extractOnnxRuntime by tasks.registering(Sync::class) {
-    from({ zipTree(onnxRuntimeAar.singleFile) }) {
-        include("headers/**", "jni/arm64-v8a/libonnxruntime.so")
-    }
-    into(onnxRuntimeDir)
-}
-tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }
-    .configureEach { dependsOn(extractOnnxRuntime) }
+
 
 android {
     namespace = "app.amethyst"
     compileSdk = 35
-    // Pinned so CI and local builds use the same toolchain for whisper.cpp.
-    ndkVersion = "27.1.12297006"
 
     defaultConfig {
         // The app is Amber; the code keeps its old namespace (app.amethyst), which nobody sees.
@@ -41,44 +27,12 @@ android {
         versionCode = 61
         versionName = "0.33.0"
 
-        ndk {
-            // Phones only. Every arm64 device is covered, and leaving out x86/armv7 keeps the
-            // APK and the native build time down.
-            abiFilters += "arm64-v8a"
-        }
 
-        externalNativeBuild {
-            cmake {
-                // Reproducible: no absolute checkout path in __FILE__ strings (CMakeLists.txt
-                // maps its build-tree copies the same way).
-                val repoRoot = rootProject.layout.projectDirectory.asFile.absolutePath
-                cFlags += "-ffile-prefix-map=$repoRoot=."
-                cppFlags += "-ffile-prefix-map=$repoRoot=."
-                arguments += listOf(
-                    // The native sources are git submodules; CMake downloads nothing.
-                    "-DTHIRD_PARTY_DIR=${rootProject.file("third_party").absolutePath}",
-                    // ONNX Runtime's headers and libonnxruntime.so, unpacked from the Maven AAR
-                    // by extractOnnxRuntime (top of this file).
-                    "-DORT_DIR=${onnxRuntimeDir.get().asFile.absolutePath}",
-                    // The C++ runtime linked into each library, as the ONNX Runtime AAR does:
-                    // no libc++_shared.so.
-                    "-DANDROID_STL=c++_static",
-                    // 16 KB segment alignment for every library, and no GNU build-id: the NDK
-                    // derives it from the build, so it would differ between build machines.
-                    "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -Wl,--build-id=none",
-                )
-                // Only what ships; sherpa-onnx would otherwise also build libraries nobody loads.
-                targets += listOf("amethyst_whisper", "sherpa-onnx-jni")
-            }
-        }
+
+
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
+
 
     /**
      * Release builds come out unsigned and are signed with the release key by
@@ -200,7 +154,6 @@ kotlin {
  * has to build it before the app compiles, and again whenever that script changes: an older AAR
  * stays here and gives other bytes. tools/sign-release.sh rebuilds it for every release.
  */
-val tinfoilAar = file("libs/tinfoil-mobile.aar")
 
 /** LICENSE and NOTICE from the repository root, shipped as assets for the Licenses page. */
 val licenseAssets = layout.buildDirectory.dir("generated/licenseAssets")
@@ -210,77 +163,19 @@ val copyLicenses by tasks.registering(Copy::class) {
 }
 android.sourceSets.getByName("main").assets.srcDir(licenseAssets)
 
-/**
- * sherpa-onnx's Kotlin API, compiled from the submodule: only the files the offline recognizer
- * needs (SherpaRuntime). The rest of the directory brings in text-to-speech, diarization and
- * other classes whose native side this build leaves out. Its JNI code finds these classes and
- * their fields by name (see proguard-rules.pro). tools/typecheck-android.sh keeps the same list:
- * change both.
- */
-val sherpaKotlinApi = rootProject.file("third_party/sherpa-onnx/sherpa-onnx/kotlin-api")
-val sherpaKotlinSources = listOf(
-    "FeatureConfig.kt",
-    "HomophoneReplacerConfig.kt",
-    "OfflineRecognizer.kt",
-    "OfflineStream.kt",
-    "QnnConfig.kt",
-).map { File(sherpaKotlinApi, it) }
 
-/** Copies [sources] into a generated source directory: a source set takes directories only. */
-abstract class CopyKotlinSources : DefaultTask() {
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val sources: ConfigurableFileCollection
-
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val out = outputDir.get().asFile
-        out.deleteRecursively()
-        out.mkdirs()
-        for (file in sources) {
-            if (!file.isFile) {
-                throw GradleException("$file is missing. Run: git submodule update --init --recursive")
-            }
-            file.copyTo(File(out, file.name))
-        }
-    }
-}
-val copySherpaKotlinApi by tasks.registering(CopyKotlinSources::class) {
-    sources.from(sherpaKotlinSources)
-    outputDir.set(layout.buildDirectory.dir("generated/sherpaKotlinApi"))
-}
-androidComponents.onVariants { variant ->
-    // The java sources, not sources.kotlin: the Kotlin plugin compiles .kt files from AGP's java
-    // source directories, generated ones included, but ignores generated kotlin ones.
-    variant.sources.java?.addGeneratedSourceDirectory(copySherpaKotlinApi, CopyKotlinSources::outputDir)
-}
 
 // Checked when the app is built, not when Gradle configures - :core's tests need no AAR.
 tasks.named("preBuild") {
     dependsOn(copyLicenses)
-    // A plain File, so the check holds no reference to the build script (configuration cache).
-    val aar = tinfoilAar
-    doFirst {
-        if (!aar.exists()) {
-            throw GradleException(
-                "app/libs/tinfoil-mobile.aar is missing. Build it with: tools/build-tinfoil-aar.sh " +
-                    "(needs Go and the Android NDK).",
-            )
-        }
-    }
+    // Personal fork: the Tinfoil attestation AAR is optional now. TinfoilVerifier is a stub,
+    // so no Go toolchain or prebuilt AAR is needed to build.
 }
 
 dependencies {
     implementation(project(":core"))
     // Used directly (TinfoilVerifier, model downloads), not only through :core's api.
     implementation(libs.okhttp)
-    implementation(files(tinfoilAar))
-    // libonnxruntime.so for sherpa-onnx; the same AAR feeds its native build (onnxRuntimeAar).
-    implementation(libs.onnxruntime.android)
-    onnxRuntimeAar(variantOf(libs.onnxruntime.android) { artifactType("aar") })
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
