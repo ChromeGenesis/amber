@@ -260,7 +260,7 @@ data class AmethystSettings(
      * the fixed rules and before an app's own instruction; see
      * [app.amethyst.core.text.ChatCleanup.systemPrompt]. Absent in older settings: none.
      */
-    val cleanupInstruction: String? = null,
+    val cleanupInstruction: String? = app.amethyst.core.text.PersonalDefaults.CLEANUP_INSTRUCTION,
     /** Who takes a recording the engine's server could not; see [app.amethyst.core.engine.Fallback]. */
     val fallback: FallbackSettings = FallbackSettings(),
     /** Whether the introduction ran; a fresh install starts without, see [SettingsCodec.migrate]. */
