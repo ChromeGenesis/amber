@@ -50,11 +50,13 @@ object EngineAdvice {
     private const val GIB = 1L shl 30
 
     fun recommend(phone: PhoneFacts): Advice {
-        val recommended = listOf(EngineOption.PARAKEET, EngineOption.FUTO_244, EngineOption.FUTO_74)
-            .firstOrNull { fits(it, phone) } ?: EngineOption.ANDROID
-        val local = listOf(EngineOption.ACFT_LARGE, EngineOption.PARAKEET, EngineOption.FUTO_244, EngineOption.FUTO_74)
-            .filter { it != recommended && fits(it, phone) }
-        val others = local + listOfNotNull(EngineOption.ANDROID.takeIf { it != recommended }) + EngineOption.SERVER
+        // Personal fork (ChromeGenesis): local Whisper/Parakeet are not in this build, so the
+        // only zero-setup recognition is Android's own. Servers are added in Settings.
+        val recommended = if (phone.androidRecognizer) EngineOption.ANDROID else EngineOption.SERVER
+        val others = listOfNotNull(
+            EngineOption.ANDROID.takeIf { it != recommended },
+            EngineOption.SERVER,
+        )
         return Advice(recommended, others)
     }
 
