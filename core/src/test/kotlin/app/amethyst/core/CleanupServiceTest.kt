@@ -50,7 +50,7 @@ class CleanupServiceTest {
         assertEquals(Servers.newServer("server-123456", "de-DE").copy(
             displayName = "Groq",
             baseUrl = "https://api.groq.com/openai/v1",
-            modelId = "whisper-large-v3-turbo",
+            modelId = "whisper-large-v3",
             keyHost = "api.groq.com",
         ), engine)
         assertEquals("key.server-123456", setup.engine.apiKeyAlias)

@@ -38,37 +38,14 @@ class FirstRunTest {
     ) = PhoneFacts(totalRamMb = ramMb, freeStorageMb = freeMb, whisperCpu = whisperCpu, androidOnDevice = onDevice, androidRecognizer = recognizer)
 
     @Test
-    fun `a phone with room dictates with android until parakeet is there`() {
-        assertEquals(viaAndroid, FirstRun.plan(phone(), nothingReady))
-        assertEquals(EngineOption.PARAKEET, viaAndroid.download)
-    }
-
-    @Test
-    fun `a smaller phone waits for the whisper that fits it`() {
-        assertEquals(QuickPlan(EngineOption.ANDROID, EngineOption.FUTO_244), FirstRun.plan(phone(ramMb = 3_700), nothingReady))
-        assertEquals(QuickPlan(EngineOption.ANDROID, EngineOption.FUTO_74), FirstRun.plan(phone(ramMb = 1_900), nothingReady))
-    }
-
-    @Test
-    fun `a model already on the phone is used at once`() {
-        val plan = FirstRun.plan(phone()) { it == EngineOption.PARAKEET }
-        assertEquals(QuickPlan(EngineOption.PARAKEET, null), plan)
-        assertEquals(EngineOption.PARAKEET, plan.download)
-    }
-
-    @Test
-    fun `a phone nothing fits on stays with android and downloads nothing`() {
-        val plan = FirstRun.plan(phone(freeMb = 100), nothingReady)
-        assertEquals(QuickPlan(EngineOption.ANDROID, null), plan)
-        assertNull(plan.download)
-        // An old CPU without Whisper's instructions and too little memory for Parakeet.
-        assertEquals(QuickPlan(EngineOption.ANDROID, null), FirstRun.plan(phone(ramMb = 3_700, whisperCpu = false), nothingReady))
-    }
-
-    @Test
-    fun `android does not stand in where it would send the voice away or is missing`() {
-        assertEquals(QuickPlan(EngineOption.PARAKEET, null), FirstRun.plan(phone(onDevice = false), nothingReady))
-        assertEquals(QuickPlan(EngineOption.PARAKEET, null), FirstRun.plan(phone(recognizer = false), nothingReady))
+    fun `this build plans a server instead of a local model`() {
+        val serverOnly = QuickPlan(EngineOption.SERVER, null)
+        assertEquals(serverOnly, FirstRun.plan(phone(), nothingReady))
+        assertNull(serverOnly.download)
+        assertEquals(serverOnly, FirstRun.plan(phone(ramMb = 3_700), nothingReady))
+        assertEquals(serverOnly, FirstRun.plan(phone(freeMb = 100), nothingReady))
+        assertEquals(serverOnly, FirstRun.plan(phone(onDevice = false), nothingReady))
+        assertEquals(serverOnly, FirstRun.plan(phone(recognizer = false), nothingReady))
     }
 
     @Test

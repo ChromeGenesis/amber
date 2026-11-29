@@ -21,4 +21,40 @@
 
     <string name="clipboard_fallback">Text is on the clipboard - please paste it</string>
     <string name="clipboard_after_lost_commit">The text may not have arrived - it is on the clipboard, paste it if it is missing</string>
+
+    <string name="queue_channel_name">Queued dictations</string>
+    <string name="queue_channel_description">Tells you when a saved recording has been transcribed</string>
+    <string name="queue_ready_title">Transcript ready</string>
+    <string name="queue_ready_copied">Copied to clipboard</string>
+    <string name="queue_ready_body">Saved in History</string>
+    <string name="queue_failed_title">Transcription failed</string>
+    <string name="queue_no_server">No speech server is set up.</string>
+    <string name="queue_audio_missing">The saved recording is missing.</string>
+    <string name="queue_saved">Saved - will transcribe when online</string>
+
+    <string name="settings_history">History</string>
+    <string name="settings_history_summary">Transcripts and their recordings</string>
+    <string name="history_title">Dictations</string>
+    <string name="history_empty_title">Nothing here yet</string>
+    <string name="history_empty_text">Your next dictation\'s text and recording will appear here.</string>
+    <string name="history_waiting">Waiting for connection</string>
+    <string name="history_transcribing">Transcribing…</string>
+    <string name="history_failed">Failed</string>
+    <string name="history_no_speech">No speech recognized</string>
+    <string name="history_play">Play</string>
+    <string name="history_stop">Stop</string>
+    <string name="history_copy">Copy</string>
+    <string name="history_retry">Retry</string>
+    <string name="history_retranscribe">Transcribe again</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_clear">Clear finished</string>
+    <string name="history_clear_title">Clear finished dictations?</string>
+    <string name="history_clear_text">This deletes the text and recordings of finished dictations. Waiting ones stay.</string>
+    <string name="history_storage">%1$s used</string>
+    <string name="history_pending">%1$d waiting</string>
+    <string name="history_retention">Recordings are kept until the oldest finished ones exceed the storage limit.</string>
+    <string name="history_play_failed">Could not play this recording.</string>
+    <string name="history_status_saved">saved</string>
+    <string name="history_status_inserted">inserted</string>
+    <string name="history_status_copied">copied</string>
 </resources>

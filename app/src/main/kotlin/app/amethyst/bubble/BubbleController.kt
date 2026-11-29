@@ -557,6 +557,7 @@ class BubbleController(
             is DictationState.Transcribing -> BubbleVisual.TRANSCRIBING
             is DictationState.Done -> BubbleVisual.DONE
             is DictationState.Commanded -> BubbleVisual.DONE
+            is DictationState.Queued -> BubbleVisual.DONE
             is DictationState.Failed -> BubbleVisual.FAILED
         }
         // Fully there while it works, back to the chosen opacity at rest.

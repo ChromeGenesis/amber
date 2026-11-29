@@ -93,6 +93,7 @@ import app.amethyst.ui.screen.CleanupScreen
 import app.amethyst.ui.screen.DiagnosticsScreen
 import app.amethyst.ui.screen.EngineDetailScreen
 import app.amethyst.ui.screen.FallbackScreen
+import app.amethyst.ui.screen.HistoryScreen
 import app.amethyst.ui.screen.HomeScreen
 import app.amethyst.ui.screen.InsertingScreen
 import app.amethyst.ui.screen.LicensesScreen
@@ -383,6 +384,7 @@ private fun Screen.title(): String = when (this) {
             SettingsPage.BUBBLE -> R.string.settings_bubble
             SettingsPage.QUICK_MENU -> R.string.settings_quick_menu
             SettingsPage.COMMANDS -> R.string.settings_voice_commands
+            SettingsPage.HISTORY -> R.string.settings_history
             SettingsPage.STATS -> R.string.settings_statistics
             SettingsPage.RELIABILITY -> R.string.settings_reliability
             SettingsPage.DIAGNOSTICS -> R.string.settings_diagnostics
@@ -645,6 +647,7 @@ private fun AmethystScreens(
                         onOpenRecognition = { open(Screen.Page(SettingsPage.RECOGNITION)) },
                         onOpenCleanup = { open(Screen.Page(SettingsPage.CLEANUP)) },
                         onOpenStats = { open(Screen.Page(SettingsPage.STATS)) },
+                        onOpenHistory = { open(Screen.Page(SettingsPage.HISTORY)) },
                         onOpenActiveEngine = { open(Screen.EngineDetail(settings.activeEngineId)) },
                         onInstallLanguage = { onInstallLanguage(settings.activeEngine?.let(LanguageList::forDictation)) },
                         onUseLocalWhisper = {
@@ -714,6 +717,7 @@ private fun AmethystScreens(
                             )
                             SettingsPage.QUICK_MENU -> QuickMenuScreen(settings, ::updateSettings)
                             SettingsPage.COMMANDS -> VoiceCommandsScreen(settings, ::updateSettings)
+                            SettingsPage.HISTORY -> HistoryScreen(graph)
                             SettingsPage.STATS -> StatsScreen(
                                 settings = settings,
                                 stats = stats,

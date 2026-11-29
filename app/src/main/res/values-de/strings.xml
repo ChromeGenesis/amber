@@ -19,4 +19,40 @@
 
     <string name="clipboard_fallback">Der Text ist in der Zwischenablage - bitte einfügen</string>
     <string name="clipboard_after_lost_commit">Der Text ist vielleicht nicht angekommen - er ist in der Zwischenablage, füge ihn ein, falls er fehlt</string>
+
+    <string name="queue_channel_name">Wartende Diktate</string>
+    <string name="queue_channel_description">Meldet, wenn eine gespeicherte Aufnahme transkribiert wurde</string>
+    <string name="queue_ready_title">Transkript bereit</string>
+    <string name="queue_ready_copied">In die Zwischenablage kopiert</string>
+    <string name="queue_ready_body">In der Chronik gespeichert</string>
+    <string name="queue_failed_title">Transkription fehlgeschlagen</string>
+    <string name="queue_no_server">Kein Spracherkennungsserver eingerichtet.</string>
+    <string name="queue_audio_missing">Die gespeicherte Aufnahme fehlt.</string>
+    <string name="queue_saved">Gespeichert - wird transkribiert, sobald du online bist</string>
+
+    <string name="settings_history">Chronik</string>
+    <string name="settings_history_summary">Transkripte und ihre Aufnahmen</string>
+    <string name="history_title">Diktate</string>
+    <string name="history_empty_title">Noch nichts hier</string>
+    <string name="history_empty_text">Text und Aufnahme deines nächsten Diktats erscheinen hier.</string>
+    <string name="history_waiting">Wartet auf Verbindung</string>
+    <string name="history_transcribing">Wird transkribiert…</string>
+    <string name="history_failed">Fehlgeschlagen</string>
+    <string name="history_no_speech">Keine Sprache erkannt</string>
+    <string name="history_play">Abspielen</string>
+    <string name="history_stop">Stopp</string>
+    <string name="history_copy">Kopieren</string>
+    <string name="history_retry">Erneut</string>
+    <string name="history_retranscribe">Neu transkribieren</string>
+    <string name="history_delete">Löschen</string>
+    <string name="history_clear">Fertige löschen</string>
+    <string name="history_clear_title">Fertige Diktate löschen?</string>
+    <string name="history_clear_text">Löscht Text und Aufnahmen fertiger Diktate. Wartende bleiben.</string>
+    <string name="history_storage">%1$s belegt</string>
+    <string name="history_pending">%1$d wartend</string>
+    <string name="history_retention">Aufnahmen bleiben, bis die ältesten fertigen die Speichergrenze überschreiten.</string>
+    <string name="history_play_failed">Aufnahme konnte nicht abgespielt werden.</string>
+    <string name="history_status_saved">gespeichert</string>
+    <string name="history_status_inserted">eingefügt</string>
+    <string name="history_status_copied">kopiert</string>
 </resources>

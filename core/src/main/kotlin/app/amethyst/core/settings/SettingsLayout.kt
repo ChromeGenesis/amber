@@ -20,6 +20,8 @@ enum class SettingsItem(val simple: Boolean, val group: SettingsGroupKind?) {
     RELIABILITY(simple = false, SettingsGroupKind.ADVANCED),
     /** Light or dark: how Amber looks, for everyone. */
     APPEARANCE(simple = true, SettingsGroupKind.AMBER),
+    /** The durable dictation list and its recordings. */
+    HISTORY(simple = true, SettingsGroupKind.AMBER),
     STATISTICS(simple = false, SettingsGroupKind.AMBER),
     DIAGNOSTICS(simple = false, SettingsGroupKind.AMBER),
 

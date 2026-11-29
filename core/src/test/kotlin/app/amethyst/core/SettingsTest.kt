@@ -375,10 +375,13 @@ class CaptureTimeoutTest {
     }
 
     @Test
-    fun `the cleanup addition for every app survives a round trip, and older settings start without`() {
+    fun `the cleanup addition for every app survives a round trip, and older settings get the personal default`() {
         val settings = AmethystSettings.defaults(TEST_PHONE).copy(cleanupInstruction = "Zahlen als Ziffern.")
         assertEquals("Zahlen als Ziffern.", SettingsCodec.decode(SettingsCodec.encode(settings), TEST_PHONE).cleanupInstruction)
-        assertNull(SettingsCodec.decode("""{"activeEngineId":"android-on-device","engines":[],"schemaVersion":10}""", TEST_PHONE).cleanupInstruction)
+        assertEquals(
+            AmethystSettings.defaults(TEST_PHONE).cleanupInstruction,
+            SettingsCodec.decode("""{"activeEngineId":"android-on-device","engines":[],"schemaVersion":10}""", TEST_PHONE).cleanupInstruction,
+        )
     }
 
     @Test

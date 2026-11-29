@@ -10,7 +10,7 @@
     <string name="catalog_tinfoil_note">Vertrauliche Verarbeitung in einer Enklave. Zeigt „Enklave geprüft“ erst, wenn der Nachweis bestätigt ist.</string>
     <string name="catalog_own_server">Eigener Server</string>
     <string name="catalog_own_server_note">Speaches, faster-whisper-server, LocalAI oder der Server von whisper.cpp - alles mit /v1/audio/transcriptions. http:// geht für Adressen in deinem eigenen Netz.</string>
-    <string name="catalog_groq_note">Sehr schnell und günstig (etwa 0,04 $ pro Stunde Audio), keine Garantie für Privatsphäre.</string>
+    <string name="catalog_groq_note">Das genaue Whisper large-v3, etwa 0,11 $ pro Stunde Audio, keine Garantie für Privatsphäre.</string>
     <string name="catalog_openai_note">Genau, etwa 0,003 $ pro Minute Audio, keine Garantie für Privatsphäre.</string>
 
     <string name="catalog_voxtral">am genauesten · ~0,0001 $ pro Diktat</string>
@@ -22,9 +22,7 @@
     <string name="catalog_kimi">hier zu viel des Guten · ~0,0023 $</string>
     <string name="catalog_deepseek">klug und schnell · ~0,00025 $</string>
     <string name="catalog_groq_turbo">schnell · 0,04 $ pro Stunde</string>
-    <string name="catalog_groq_large">etwas genauer · 0,11 $ pro Stunde</string>
-    <string name="catalog_groq_llama70">denkt nicht nach, beständig</string>
-    <string name="catalog_groq_llama8">am schnellsten, am einfachsten</string>
+    <string name="catalog_groq_large">am genauesten · 0,11 $ pro Stunde</string>
     <string name="catalog_groq_gpt_oss">günstig und flott</string>
     <string name="catalog_openai_mini_transcribe">0,003 $ pro Minute</string>
     <string name="catalog_openai_transcribe">am genauesten · 0,006 $ pro Minute</string>

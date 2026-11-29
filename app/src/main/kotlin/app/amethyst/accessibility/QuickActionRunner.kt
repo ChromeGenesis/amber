@@ -102,7 +102,8 @@ class QuickActionRunner(
     private fun phase(): QuickPhase = when (graph.dictation.state.value) {
         DictationState.Starting, is DictationState.Listening -> QuickPhase.RECORDING
         is DictationState.Transcribing -> QuickPhase.WORKING
-        DictationState.Idle, is DictationState.Done, is DictationState.Commanded, is DictationState.Failed -> QuickPhase.IDLE
+        DictationState.Idle, is DictationState.Done, is DictationState.Commanded, is DictationState.Queued,
+        is DictationState.Failed -> QuickPhase.IDLE
     }
 
     /** The app in front when it is an installed app other than Amber ([Launcher.installed]) - the one rule for every action. */

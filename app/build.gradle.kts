@@ -1,10 +1,18 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
+/** The personal Groq key, kept out of git: local.properties or the environment. */
+val personalGroqKey = rootProject.file("local.properties")
+    .takeIf { it.exists() }
+    ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
+    ?.getProperty("groq.api.key")
+    ?: System.getenv("GROQ_API_KEY").orEmpty()
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 /**
@@ -27,9 +35,13 @@ android {
         versionCode = 61
         versionName = "0.33.0"
 
-
-
-
+        // Personal fork: seeds the Groq server on first launch so the app works without a
+        // setup detour. The key stays in local.properties, never in git.
+        buildConfigField(
+            "String",
+            "GROQ_API_KEY",
+            "\"${personalGroqKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
     }
 
 
@@ -183,6 +195,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(platform(libs.compose.bom))

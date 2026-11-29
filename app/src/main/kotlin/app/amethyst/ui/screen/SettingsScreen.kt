@@ -88,7 +88,7 @@ import app.amethyst.ui.words
 import kotlin.math.roundToInt
 
 /** Where a settings row leads. */
-enum class SettingsPage { RECOGNITION, CLEANUP, FALLBACK, RECORDING, INSERTING, APP_STYLES, BUBBLE, QUICK_MENU, COMMANDS, STATS, RELIABILITY, DIAGNOSTICS, UPDATES, LICENSES }
+enum class SettingsPage { RECOGNITION, CLEANUP, FALLBACK, RECORDING, INSERTING, APP_STYLES, BUBBLE, QUICK_MENU, COMMANDS, HISTORY, STATS, RELIABILITY, DIAGNOSTICS, UPDATES, LICENSES }
 
 /**
  * Amber's settings in groups: the most used, the per-app styles, the advanced ones and Amber
@@ -147,6 +147,9 @@ fun SettingsScreen(
         SettingsItem.APPEARANCE -> NavRow(
             stringResource(R.string.settings_appearance), words(SettingsSummaries.appearance(settings.ui)), icon = AmberIcons.Contrast, trailing = null,
         ) { choosingTheme = true }
+        SettingsItem.HISTORY -> NavRow(
+            stringResource(R.string.settings_history), stringResource(R.string.settings_history_summary), icon = AmberIcons.BarChart,
+        ) { onOpen(SettingsPage.HISTORY) }
         SettingsItem.STATISTICS -> NavRow(stringResource(R.string.settings_statistics), words(SettingsSummaries.onOff(settings.stats.keep)), icon = AmberIcons.BarChart) { onOpen(SettingsPage.STATS) }
         SettingsItem.DIAGNOSTICS -> NavRow(stringResource(R.string.settings_diagnostics), words(SettingsSummaries.diagnostics(diagnosticsCount)), icon = AmberIcons.Bug) { onOpen(SettingsPage.DIAGNOSTICS) }
         SettingsItem.UPDATES -> NavRow(

@@ -1,10 +1,13 @@
 package app.amethyst.dictation
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
@@ -158,6 +161,10 @@ class DictationController(
      * found again by it when Android has lost track of the focus by the time the text is ready.
      */
     private var startNode: AccessibilityNodeInfo? = null
+
+    /** This run's durable entry, once the recording is safely on disk. */
+    @Volatile
+    private var currentEntry: app.amethyst.data.DictationEntry? = null
 
     /** The local engine that took over this dictation from an unreachable server, if any. */
     private var fellBack: String? = null
@@ -575,6 +582,7 @@ class DictationController(
         stoppedByTap = false
         commandSteps = null
         commandRecorded = false
+        currentEntry = null
 
         val settings = graph.settings.value
         val routing = graph.engineFor(runPackage)
@@ -615,7 +623,20 @@ class DictationController(
                     else -> recordThenTranscribe(engine, engineConfig, options, source, estimateKey = "${engineConfig.id}/${engineConfig.modelId}", appLabels, pause)
                 } ?: return@withPausableTimeout Unit // the failure was already reported
 
-                if (_mode.value == RunMode.COMMAND) runCommand(transcript, appLabels) else deliver(cleanUp(transcript), settings, engineConfig.id)
+                if (_mode.value == RunMode.COMMAND) {
+                    runCommand(transcript, appLabels)
+                } else {
+                    val cleaned = cleanUp(transcript)
+                    val delivery = deliver(cleaned, settings, engineConfig.id)
+                    currentEntry?.let { entry ->
+                        if (cleaned.text.isBlank()) {
+                            graph.dictationStore.markFailed(entry.id, context.getString(R.string.dictation_nothing_heard))
+                        } else {
+                            graph.dictationStore.markDone(entry.id, cleaned.text, transcript.text, delivery.inserted, delivery.copied)
+                        }
+                    }
+                    Unit
+                }
             }
 
             if (finished == null) {
@@ -822,6 +843,28 @@ class DictationController(
                 // a time, so chunks the dictation began with are dropped - and stopped before
                 // the engine gets the command.
                 val command = _mode.value == RunMode.COMMAND
+                // A server dictation is durable before it is sent: if this process dies during
+                // the upload, the worker still has the WAV and the target app.
+                val entry = if (!command && engine is OpenAiCompatibleEngine) {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            graph.dictationStore.add(outcome.audio, engineConfig.id, engineConfig.modelId, startTarget)
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "could not save the recording for the queue", e)
+                        null
+                    }
+                } else {
+                    null
+                }
+                currentEntry = entry
+                if (entry != null && !graph.dictationQueue.isOnline()) {
+                    graph.dictationStore.markPending(entry.id, "offline")
+                    graph.dictationQueue.schedule()
+                    queueAndRest(R.string.queue_saved)
+                    return null
+                }
+                if (entry != null) graph.dictationStore.markTranscribing(entry.id)
                 if (command) chunked?.cancelAndJoin()
                 // A command is heard by its engine alone; nothing prepared stands in for it.
                 if (command) prepared?.chunks?.cancelAndJoin()
@@ -903,17 +946,33 @@ class DictationController(
                 // No signal, a timeout, a server down: the recording is still here, so another
                 // engine can take it instead of the dictation being lost - not the one prepared
                 // alongside, whose text did not come.
-                val recoverable = Fallback.recoverable(
-                    result.exceptionOrNull(),
-                    engine.capabilities.trustLevel,
-                    graph.settings.value.fallback.mode,
-                )
+                // Server-only fork: a durable entry does not get handed to another engine.
+                // It waits for its own server instead, which keeps the recording and the words
+                // on the same path the user chose.
+                val recoverable = if (currentEntry == null) {
+                    Fallback.recoverable(
+                        result.exceptionOrNull(),
+                        engine.capabilities.trustLevel,
+                        graph.settings.value.fallback.mode,
+                    )
+                } else {
+                    null
+                }
                 val recovered = recoverable
                     ?.let { recognizeElsewhere(outcome.audio, it, engine.capabilities.trustLevel, skip = ready?.config?.id) }
                     ?.let { Result.success(it) } ?: result
                 return recovered.getOrElse { error ->
-                    fail(failureOf(error), remedy = remedyOf(error), details = listOf("recognition failed: ${technicalOf(error)}"))
-                    null
+                    val entry = currentEntry
+                    if (entry != null && graph.dictationQueue.isRetryable(error)) {
+                        graph.dictationStore.markPending(entry.id, Texts.failure(context, error))
+                        graph.dictationQueue.schedule()
+                        queueAndRest(R.string.queue_saved)
+                        null
+                    } else {
+                        if (entry != null) graph.dictationStore.markFailed(entry.id, Texts.failure(context, error))
+                        fail(failureOf(error), remedy = remedyOf(error), details = listOf("recognition failed: ${technicalOf(error)}"))
+                        null
+                    }
                 }
             }
         }
@@ -1368,7 +1427,7 @@ class DictationController(
         transcript: Transcript,
         settings: app.amethyst.core.settings.AmethystSettings,
         engineId: String,
-    ) {
+    ): DeliveryResult {
         val cleaned = TranscriptNormalizer.normalize(
             transcript.text,
             settings.capture.toNormalizeOptions(),
@@ -1378,13 +1437,13 @@ class DictationController(
         )
         if (cleaned.isBlank()) {
             fail(said(Problem.NothingRecognized), engineId)
-            return
+            return DeliveryResult(false, false)
         }
 
         val inserter = graph.accessibilityService?.textInserter
         if (inserter == null) {
             fail(say(R.string.dictation_service_off), engineId)
-            return
+            return DeliveryResult(false, false)
         }
 
         awaitFocusReturn()
@@ -1439,7 +1498,7 @@ class DictationController(
                     text = cleaned,
                 )
             }
-            return
+            return DeliveryResult(false, copied)
         }
 
         trace?.insertingStarts()
@@ -1471,7 +1530,7 @@ class DictationController(
                 brief = { it.getString(brief, it.getString(what)) },
                 text = cleaned,
             )
-            return
+            return DeliveryResult(insertion.insertedIntoField, insertion.copiedToClipboard)
         }
 
         remember(insertion)
@@ -1501,6 +1560,64 @@ class DictationController(
         scope.launch {
             delay(DONE_DISPLAY_MS)
             if (_state.value is DictationState.Done) _state.value = DictationState.Idle
+        }
+        return DeliveryResult(insertion.insertedIntoField, insertion.copiedToClipboard)
+    }
+
+    /**
+     * A transcript that arrived after the fact. It goes into its original field only when the
+     * same app, window and field are still focused; otherwise - the user moved on, the screen
+     * locked, the process restarted - it goes to the clipboard. The history has it either way.
+     */
+    suspend fun deliverQueued(entry: app.amethyst.data.DictationEntry, text: String): DeliveryResult {
+        val settings = graph.settings.value
+        val cleaned = TranscriptNormalizer.normalize(
+            text,
+            settings.capture.toNormalizeOptions(),
+            language = null,
+            keepLineBreaks = true,
+        )
+        if (cleaned.isBlank()) return DeliveryResult(false, false)
+
+        val service = graph.accessibilityService
+        val inserter = service?.textInserter
+        if (inserter != null) {
+            val now = service.focusedTarget()
+            val sameApp = now != null && now.packageName == entry.targetPackage
+            val sameWindow = now != null && (entry.targetWindowId == null || now.windowId == entry.targetWindowId)
+            // Only a field whose identity is known may receive a late transcript. A Compose
+            // field without an EditorInfo id could be a different field in the same window;
+            // there the clipboard is the safe answer.
+            val sameField = now != null && entry.targetFieldId != null && now.fieldId == entry.targetFieldId
+            if (sameApp && sameWindow && sameField && now.kind != TextFieldKind.SECRET) {
+                val insertion = inserter.insert(
+                    cleaned,
+                    settings.insertion.toSpliceOptions(),
+                    allowClipboard = false,
+                )
+                if (insertion.insertedIntoField) return DeliveryResult(true, false)
+            }
+            // Never a password field, not even via the clipboard - the same rule the
+            // interactive delivery follows.
+            if (now?.kind == TextFieldKind.SECRET) return DeliveryResult(false, false)
+            if (inserter.copyToClipboard(cleaned)) return DeliveryResult(false, true)
+        }
+        return DeliveryResult(false, copyDirectly(cleaned))
+    }
+
+    /** Clipboard access without the accessibility service, for a worker after a restart. */
+    private fun copyDirectly(text: String): Boolean {
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return false
+        return try {
+            val clip = ClipData.newPlainText("Amber", text)
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+            clipboard.setPrimaryClip(clip)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "clipboard write failed", e)
+            false
         }
     }
 
@@ -1562,6 +1679,17 @@ class DictationController(
     /** A short note over whatever app is open, from the quick menu's actions. */
     private fun toast(message: Int) {
         mainHandler.post { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+    }
+
+    /** The recording is safe on disk; say so and let the bubble rest again. */
+    private fun queueAndRest(message: Int) {
+        val text = context.getString(message)
+        _state.value = DictationState.Queued(text)
+        mainHandler.post { Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
+        scope.launch {
+            delay(QUEUED_DISPLAY_MS)
+            if (_state.value is DictationState.Queued) _state.value = DictationState.Idle
+        }
     }
 
     /** A toast without a failure: the state stays Idle, the bubble stays calm, nothing is logged. */
@@ -1663,6 +1791,7 @@ class DictationController(
 
         const val PROXY_HANDOVER_TIMEOUT_MS = 3_000L
         const val FAILED_DISPLAY_MS = 3_500L
+        const val QUEUED_DISPLAY_MS = 3_500L
         const val PROXY_EXIT_TIMEOUT_MS = 1_500L
         const val PROXY_POLL_MS = 50L
         const val FOCUS_SETTLE_MS = 200L
@@ -1671,6 +1800,9 @@ class DictationController(
         const val SHOWN_CHARS = 60
     }
 }
+
+/** Where a delivered transcript actually went: the field, the clipboard, or neither. */
+data class DeliveryResult(val inserted: Boolean, val copied: Boolean)
 
 /** A sentence for the user, put into words when shown: see DictationController.fail. */
 private typealias Words = (Context) -> String

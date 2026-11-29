@@ -10,6 +10,7 @@ import app.amethyst.core.bubble.BubbleEvent
 import app.amethyst.core.dictation.DictationLog
 import app.amethyst.core.engine.AmberAddress
 import app.amethyst.core.engine.EngineKind
+import app.amethyst.core.engine.EnginePresets
 import app.amethyst.core.engine.EngineRouting
 import app.amethyst.core.engine.KeyBinding
 import app.amethyst.core.engine.RecognitionEstimate
@@ -17,7 +18,10 @@ import app.amethyst.core.engine.whisper.WhisperModels
 import app.amethyst.core.net.HttpTransport
 import app.amethyst.core.net.OkHttpTransport
 import app.amethyst.core.settings.AmethystSettings
+import app.amethyst.core.settings.CleanupChoice
 import app.amethyst.core.settings.EngineConfig
+import app.amethyst.core.settings.FallbackMode
+import app.amethyst.data.DictationStore
 import app.amethyst.data.EstimateStore
 import app.amethyst.data.PhoneLocales
 import app.amethyst.data.SecretStore
@@ -35,7 +39,9 @@ import app.amethyst.engine.ParakeetModelStore
 import app.amethyst.engine.SherpaRuntime
 import app.amethyst.engine.TinfoilVerifier
 import app.amethyst.engine.WhisperModelStore
+import app.amethyst.queue.DictationQueue
 import app.amethyst.update.UpdateChecker
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,6 +68,8 @@ class AmethystApp : Application() {
         app.amethyst.engine.AndroidOnDeviceEngine.detectOnDeviceSpeech(this)
         // A recording a dying process left in the Opus scratch file goes; file I/O, so not here.
         graph.appScope.launch(Dispatchers.IO) { graph.opusEncoder.clearLeftovers() }
+        // Anything a previous process saved but could not upload waits for the network.
+        graph.dictationQueue.schedule()
     }
 
     /**
@@ -95,7 +103,7 @@ class AmethystApp : Application() {
  * also keeps the dependency list short, which matters for an app that asks for accessibility
  * and microphone access.
  */
-class Graph(app: Application) {
+class Graph(private val app: Application) {
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -187,6 +195,61 @@ class Graph(app: Application) {
     init {
         appScope.launch(Dispatchers.IO) { recognitionEstimate.restore(estimateStore.load()) }
         appScope.launch(Dispatchers.IO) { moveAmberPathKeys() }
+        appScope.launch(Dispatchers.IO) { seedPersonalDefaults() }
+    }
+
+    /**
+     * Personal fork: no local models. The first run of this build applies the server-only
+     * defaults once: a server (Groq, seeded from local.properties), fallback off, clipboard
+     * fallback on, and no pending local-model download. Later changes are the user's.
+     */
+    private suspend fun seedPersonalDefaults() {
+        val setup = app.getSharedPreferences("personal_setup", android.content.Context.MODE_PRIVATE)
+        val saved = settingsStore.settings.first()
+        val groq = saved.engines.firstOrNull {
+            it.id == EnginePresets.GROQ.id || EnginePresets.hostOf(it.baseUrl) == "api.groq.com"
+        }
+        seedGroqKey(groq)
+        if (setup.getBoolean(KEY_SERVER_ONLY_APPLIED, false)) return
+
+        val servers = saved.engines.filter { it.kind == EngineKind.OPENAI_COMPATIBLE }
+        val target = groq ?: servers.firstOrNull() ?: EngineConfig.fromPreset(
+            EnginePresets.GROQ.copy(modelId = "whisper-large-v3"),
+            languageTag = EngineConfig.defaultLanguageTag(EngineKind.OPENAI_COMPATIBLE, PhoneLocales.tags()),
+        )
+        seedGroqKey(target)
+
+        settingsStore.update { current ->
+            val currentServers = current.engines.filter { it.kind == EngineKind.OPENAI_COMPATIBLE }
+            val engines = if (currentServers.any { it.id == target.id }) currentServers else currentServers + target
+            val active = current.activeEngineId.takeIf { id -> engines.any { it.id == id } } ?: target.id
+            val cleanup = current.cleanup?.takeIf { choice -> engines.any { it.id == choice.engineId } }
+                ?: CleanupChoice(target.id, "openai/gpt-oss-120b")
+            current.copy(
+                engines = engines,
+                activeEngineId = active,
+                cleanup = cleanup,
+                fallback = current.fallback.copy(mode = FallbackMode.OFF, prepare = false),
+                // The personal workflow needs the clipboard when a field disappeared.
+                insertion = current.insertion.copy(allowClipboard = true),
+                // The earlier onboarding may still be waiting for Parakeet/Whisper.
+                firstRun = current.firstRun.copy(pendingEngine = null),
+            )
+        }
+        // These files are unusable here and were the largest thing in an earlier build.
+        runCatching { File(app.noBackupFilesDir, "models").deleteRecursively() }
+        setup.edit().putBoolean(KEY_SERVER_ONLY_APPLIED, true).apply()
+        android.util.Log.i("Amber", "applied server-only defaults for ${target.id}")
+    }
+
+    /** Fills a missing Groq key from local.properties; never overwrites a key the user set. */
+    private fun seedGroqKey(engine: EngineConfig?) {
+        if (engine == null) return
+        if (engine.id != EnginePresets.GROQ.id && EnginePresets.hostOf(engine.baseUrl) != "api.groq.com") return
+        val alias = engine.apiKeyAlias ?: "key.${engine.id}"
+        if (secretStore.get(alias).isNullOrBlank() && BuildConfig.GROQ_API_KEY.isNotBlank()) {
+            secretStore.put(alias, BuildConfig.GROQ_API_KEY)
+        }
     }
 
     /**
@@ -220,6 +283,12 @@ class Graph(app: Application) {
 
     /** Outcomes of the last dictations, for the diagnostics card. */
     val dictationLog = DictationLog()
+
+    /** Every server dictation's audio and text, durable across process death. */
+    val dictationStore: DictationStore by lazy { DictationStore(app, appScope) }
+
+    /** The WorkManager side of the same store: retry when the network returns. */
+    val dictationQueue: DictationQueue by lazy { DictationQueue(this, app) }
 
     /** Counts and timings of every dictation, for the statistics; never text or audio. */
     val stats = StatsStore(app, appScope)
@@ -344,6 +413,7 @@ class Graph(app: Application) {
     }
 
     private companion object {
+        const val KEY_SERVER_ONLY_APPLIED = "server_only_v1"
         const val MODEL_IDLE_RELEASE_MS = 3 * 60 * 1000L
 
         /** Someone who dictated this recently is likely to again in the next field. */

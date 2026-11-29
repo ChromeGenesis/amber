@@ -25,9 +25,9 @@ class ServersTest {
     private val base = AmethystSettings.defaults(TEST_PHONE)
 
     @Test
-    fun `add offers one server entry beside the phone's own and tinfoil`() {
+    fun `add offers Groq and a server in this build`() {
         assertEquals(
-            listOf("android-on-device", "local-whisper", "local-parakeet", "tinfoil-whisper", "server"),
+            listOf("groq", "server"),
             EnginePresets.offered.map { it.id },
         )
     }
@@ -48,7 +48,7 @@ class ServersTest {
         val server = Servers.newServer("server-1", null)
         val groq = Servers.pointAt(server, Servers.QUICK.first { it.provider == ServerProviders.GROQ })
         assertEquals("https://api.groq.com/openai/v1", groq.baseUrl)
-        assertEquals("whisper-large-v3-turbo", groq.modelId)
+        assertEquals("whisper-large-v3", groq.modelId)
         val kept = Servers.pointAt(groq.copy(modelId = "whisper-large-v3"), Servers.QUICK.first { it.provider == ServerProviders.GROQ })
         assertEquals("whisper-large-v3", kept.modelId)
         val openai = Servers.pointAt(groq, Servers.QUICK.first { it.provider == ServerProviders.OPENAI })

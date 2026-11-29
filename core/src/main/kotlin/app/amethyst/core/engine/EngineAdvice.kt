@@ -50,14 +50,9 @@ object EngineAdvice {
     private const val GIB = 1L shl 30
 
     fun recommend(phone: PhoneFacts): Advice {
-        // Personal fork (ChromeGenesis): local Whisper/Parakeet are not in this build, so the
-        // only zero-setup recognition is Android's own. Servers are added in Settings.
-        val recommended = if (phone.androidRecognizer) EngineOption.ANDROID else EngineOption.SERVER
-        val others = listOfNotNull(
-            EngineOption.ANDROID.takeIf { it != recommended },
-            EngineOption.SERVER,
-        )
-        return Advice(recommended, others)
+        // Personal fork (ChromeGenesis): recognition is server-only. The Groq engine is seeded
+        // by Graph; the introduction points at its settings instead of offering local models.
+        return Advice(EngineOption.SERVER, emptyList())
     }
 
     fun fits(option: EngineOption, phone: PhoneFacts): Boolean {

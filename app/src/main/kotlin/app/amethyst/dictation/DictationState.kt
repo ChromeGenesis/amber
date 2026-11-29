@@ -40,6 +40,12 @@ sealed interface DictationState {
     /** A voice command was carried out: [heard] as recognized, [did] what came of it. */
     data class Commanded(val heard: String, val did: String) : DictationState
 
+    /**
+     * No server right now: the recording is safe on disk and will be transcribed when the
+     * network is back. [message] is what the bubble/toast says.
+     */
+    data class Queued(val message: String) : DictationState
+
     data class Failed(
         val message: String,
         val remedy: SttFailure.Remedy? = null,

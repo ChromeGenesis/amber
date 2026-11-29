@@ -90,6 +90,7 @@ fun HomeScreen(
     onOpenRecognition: () -> Unit,
     onOpenCleanup: () -> Unit,
     onOpenStats: () -> Unit,
+    onOpenHistory: () -> Unit = {},
     onOpenActiveEngine: () -> Unit,
     onInstallLanguage: () -> Unit,
     onUseLocalWhisper: () -> Unit,
@@ -138,6 +139,15 @@ fun HomeScreen(
 
         if (settings.stats.keep) TodayRow(stats, onOpenStats)
 
+        SectionCard(title = null) {
+            NavRow(
+                stringResource(R.string.settings_history),
+                stringResource(R.string.settings_history_summary),
+                icon = AmberIcons.BarChart,
+                onClick = onOpenHistory,
+            )
+        }
+
         TestFieldCard(testField, Modifier)
 
         val reliable = setup.micServiceRunning && setup.notificationsGranted && setup.batteryUnrestricted
@@ -161,7 +171,8 @@ private fun OrbArea(
     val running = dictation !is DictationState.Idle &&
         dictation !is DictationState.Failed &&
         dictation !is DictationState.Done &&
-        dictation !is DictationState.Commanded
+        dictation !is DictationState.Commanded &&
+        dictation !is DictationState.Queued
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -420,6 +431,8 @@ private fun StatusLine(
                 }
 
                 is DictationState.Commanded -> Hint(stringResource(R.string.home_command, current.did), AmberPalette.Text)
+
+                is DictationState.Queued -> Hint(current.message, AmberPalette.Text)
 
                 is DictationState.Failed -> {
                     Text(

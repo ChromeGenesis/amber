@@ -34,6 +34,15 @@ class PcmAudioTest {
     }
 
     @Test
+    fun `a saved wav opens back into the same recording`() {
+        val audio = PcmAudio(shortArrayOf(0, 1, -1, 32_767, -32_768, 12_345), sampleRate = 16_000)
+        val restored = PcmAudio.fromWav(audio.toWav())
+        assertEquals(16_000, restored.sampleRate)
+        assertEquals(1, restored.channels)
+        assertTrue(audio.samples.contentEquals(restored.samples))
+    }
+
+    @Test
     fun `duration is derived from sample rate`() {
         assertEquals(1_000, PcmAudio(ShortArray(16_000)).durationMs)
         assertEquals(500, PcmAudio(ShortArray(8_000)).durationMs)

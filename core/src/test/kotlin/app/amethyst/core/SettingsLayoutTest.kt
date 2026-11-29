@@ -75,7 +75,9 @@ class SettingsLayoutTest {
             listOf(
                 SettingsGroupKind.MAIN to listOf(SettingsItem.RECOGNITION, SettingsItem.CLEANUP, SettingsItem.BUBBLE),
                 SettingsGroupKind.PER_APP to listOf(SettingsItem.APP_STYLES),
-                SettingsGroupKind.AMBER to listOf(SettingsItem.APPEARANCE, SettingsItem.UPDATES, SettingsItem.LICENSES, SettingsItem.INTRODUCTION),
+                SettingsGroupKind.AMBER to listOf(
+                    SettingsItem.APPEARANCE, SettingsItem.HISTORY, SettingsItem.UPDATES, SettingsItem.LICENSES, SettingsItem.INTRODUCTION,
+                ),
             ),
             simple.map { it.kind to it.items },
         )
@@ -90,7 +92,8 @@ class SettingsLayoutTest {
                 SettingsGroupKind.PER_APP to listOf(SettingsItem.APP_STYLES),
                 SettingsGroupKind.ADVANCED to listOf(SettingsItem.FALLBACK, SettingsItem.RECORDING, SettingsItem.INSERTING, SettingsItem.RELIABILITY),
                 SettingsGroupKind.AMBER to listOf(
-                    SettingsItem.APPEARANCE, SettingsItem.STATISTICS, SettingsItem.DIAGNOSTICS, SettingsItem.UPDATES, SettingsItem.LICENSES, SettingsItem.INTRODUCTION,
+                    SettingsItem.APPEARANCE, SettingsItem.HISTORY, SettingsItem.STATISTICS, SettingsItem.DIAGNOSTICS,
+                    SettingsItem.UPDATES, SettingsItem.LICENSES, SettingsItem.INTRODUCTION,
                 ),
             ),
             all.map { it.kind to it.items },

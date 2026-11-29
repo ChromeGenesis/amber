@@ -174,9 +174,9 @@ class CleanupServicesTest {
     fun `a sheet starts with the model in use on that server, else the recommended one`() {
         val settings = local.withEngine(groq)
         val row = rows(settings, everyKey).of(ServiceSlot.GROQ)
-        assertEquals("openai/gpt-oss-20b", CleanupServices.preselected(row, inUse = null))
+        assertEquals("openai/gpt-oss-120b", CleanupServices.preselected(row, inUse = null))
         assertEquals("llama-3.3-70b-versatile", CleanupServices.preselected(row, CleanupChoice(groq.id, "llama-3.3-70b-versatile")))
-        assertEquals("openai/gpt-oss-20b", CleanupServices.preselected(row, CleanupChoice("another", "llama-3.3-70b-versatile")))
+        assertEquals("openai/gpt-oss-120b", CleanupServices.preselected(row, CleanupChoice("another", "llama-3.3-70b-versatile")))
         assertEquals("claude-haiku-5-5", CleanupServices.preselected(rows(local).of(ServiceSlot.CLAUDE), CleanupChoice(groq.id, "x")))
     }
 
@@ -391,7 +391,7 @@ class CleanupServicesTest {
         assertEquals(
             Servers.newServer("server-123456", "de-DE").copy(
                 baseUrl = "https://api.groq.com/openai/v1",
-                modelId = "whisper-large-v3-turbo",
+                modelId = "whisper-large-v3",
                 keyHost = "api.groq.com",
             ),
             setup.engine,

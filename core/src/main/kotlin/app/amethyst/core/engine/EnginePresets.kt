@@ -202,9 +202,9 @@ object EnginePresets {
         kind = EngineKind.OPENAI_COMPATIBLE,
         trustLevel = TrustLevel.CLOUD,
         baseUrl = "https://api.groq.com/openai/v1",
-        modelId = "whisper-large-v3-turbo",
+        modelId = "whisper-large-v3",
         needsApiKey = true,
-        note = "Very fast and cheap (about \$0.04 per hour of audio), no privacy guarantee.",
+        note = "The accurate Whisper large-v3, about \$0.11 per hour of audio, no privacy guarantee.",
     )
 
     val OPENAI = EnginePreset(
@@ -250,7 +250,7 @@ object EnginePresets {
      * What "Add speech recognition" offers: the phone's own, Tinfoil, and a server. The single
      * server presets (own server, Groq, OpenAI) stay in [all] for the engines added before.
      */
-    val offered: List<EnginePreset> get() = listOf(ANDROID_ON_DEVICE, SERVER, TINFOIL)
+    val offered: List<EnginePreset> get() = listOf(GROQ, SERVER)
 
     val all: List<EnginePreset> = listOf(
         ANDROID_ON_DEVICE,

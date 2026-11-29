@@ -97,6 +97,13 @@ class FirstRunSetup(
             // One at a time, to the end: the settling below changes the very value collected here.
             if (name == null) return@collect
             val option = FirstRun.pending(settings.first())
+            // Personal fork: the local Whisper/Parakeet engines are not in this build. An
+            // onboarding choice left in settings must not start a several-hundred-MB download.
+            if (option == null || option.downloadBytes > 0) {
+                store.update { it.copy(firstRun = it.firstRun.copy(pendingEngine = null)) }
+                Log.i(TAG, "first run: dropped $name, local engines are not in this build")
+                return@collect
+            }
             val ready = if (option != null) {
                 fetch(option, mobileData = false)
                 // Until the model is there, or the user chose a recognition of their own.

@@ -371,7 +371,7 @@ object Texts {
         R.string.catalog_voxtral, R.string.catalog_tinfoil_whisper, R.string.catalog_gemma,
         R.string.catalog_gpt_oss_120b, R.string.catalog_llama_tinfoil, R.string.catalog_glm,
         R.string.catalog_kimi, R.string.catalog_deepseek, R.string.catalog_groq_turbo,
-        R.string.catalog_groq_large, R.string.catalog_groq_llama70, R.string.catalog_groq_llama8,
+        R.string.catalog_groq_large,
         R.string.catalog_groq_gpt_oss, R.string.catalog_openai_mini_transcribe,
         R.string.catalog_openai_transcribe, R.string.catalog_openai_whisper, R.string.catalog_nano,
         R.string.catalog_gpt4o_mini, R.string.catalog_gpt41_mini,
