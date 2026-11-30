@@ -28,3 +28,4 @@ tools/sign-release.local
 .claude/settings.local.json
 .claude/worktrees/
 cleanup-eval-report.md
+hs_err_pid*.log
