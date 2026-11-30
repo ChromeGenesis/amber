@@ -139,11 +139,11 @@ fun HomeScreen(
 
         if (settings.stats.keep) TodayRow(stats, onOpenStats)
 
-        SectionCard(title = null) {
+        SettingsGroup(label = null) {
             NavRow(
                 stringResource(R.string.settings_history),
                 stringResource(R.string.settings_history_summary),
-                icon = AmberIcons.BarChart,
+                icon = AmberIcons.History,
                 onClick = onOpenHistory,
             )
         }

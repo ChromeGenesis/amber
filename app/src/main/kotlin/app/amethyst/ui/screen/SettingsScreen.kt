@@ -148,7 +148,7 @@ fun SettingsScreen(
             stringResource(R.string.settings_appearance), words(SettingsSummaries.appearance(settings.ui)), icon = AmberIcons.Contrast, trailing = null,
         ) { choosingTheme = true }
         SettingsItem.HISTORY -> NavRow(
-            stringResource(R.string.settings_history), stringResource(R.string.settings_history_summary), icon = AmberIcons.BarChart,
+            stringResource(R.string.settings_history), stringResource(R.string.settings_history_summary), icon = AmberIcons.History,
         ) { onOpen(SettingsPage.HISTORY) }
         SettingsItem.STATISTICS -> NavRow(stringResource(R.string.settings_statistics), words(SettingsSummaries.onOff(settings.stats.keep)), icon = AmberIcons.BarChart) { onOpen(SettingsPage.STATS) }
         SettingsItem.DIAGNOSTICS -> NavRow(stringResource(R.string.settings_diagnostics), words(SettingsSummaries.diagnostics(diagnosticsCount)), icon = AmberIcons.Bug) { onOpen(SettingsPage.DIAGNOSTICS) }
