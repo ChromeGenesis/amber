@@ -721,6 +721,7 @@ private fun AmethystScreens(
                             SettingsPage.STATS -> StatsScreen(
                                 settings = settings,
                                 stats = stats,
+                                records = statList,
                                 today = today,
                                 engineName = { id -> settings.engines.firstOrNull { it.id == id }?.let { Texts.engineName(context, it) } ?: id },
                                 appName = apps::label,

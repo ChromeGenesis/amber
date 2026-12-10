@@ -6,17 +6,26 @@ import android.media.MediaPlayer
 import android.os.PersistableBundle
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,24 +38,34 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.amethyst.Graph
 import app.amethyst.R
+import app.amethyst.core.audio.PcmAudio
+import app.amethyst.core.audio.WaveformPeaks
 import app.amethyst.data.DictationEntry
+import app.amethyst.data.DictationStore
 import app.amethyst.data.EntryStatus
-import app.amethyst.ui.DangerAction
-import app.amethyst.ui.GhostButton
+import app.amethyst.ui.AmberIcons
 import app.amethyst.ui.Hint
 import app.amethyst.ui.SectionCard
+import app.amethyst.ui.Waveform
 import app.amethyst.ui.theme.AmberPalette
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The durable side of dictation: what was said, when, and the recording itself. Waiting
  * entries stay here until the queue can transcribe them; finished ones are pruned by
  * [app.amethyst.data.DictationStore] when the store grows past its limits.
+ *
+ * A recording belongs to its entry, but not to its text: it plays on its own (also while the
+ * text is still being written, or when there is no text), and a finished entry can keep its
+ * text while the audio is removed. The waveform seeks; the actions are icons.
  */
 @Composable
 fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
@@ -54,13 +73,25 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var playingId by remember { mutableStateOf<String?>(null) }
+    var playing by remember { mutableStateOf(false) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var progressMs by remember { mutableStateOf(0) }
+    var durationMs by remember { mutableStateOf(0) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmDeleteId by remember { mutableStateOf<String?>(null) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var removeAudioId by remember { mutableStateOf<String?>(null) }
+    val waveforms = remember { mutableStateMapOf<String, List<Float>>() }
 
     fun stopPlayback() {
         player?.release()
         player = null
         playingId = null
+        playing = false
+        progressMs = 0
+        durationMs = 0
     }
 
     fun copy(entry: DictationEntry) {
@@ -73,38 +104,77 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
         Toast.makeText(context, R.string.history_status_copied, Toast.LENGTH_SHORT).show()
     }
 
-    fun play(entry: DictationEntry) {
-        if (playingId == entry.id) {
-            stopPlayback()
+    /** Starts, pauses or seeks the entry's recording; [seek] is a 0..1 fraction. */
+    fun play(entry: DictationEntry, seek: Float? = null) {
+        val current = player
+        if (playingId == entry.id && current != null) {
+            if (seek != null) {
+                val target = (seek * durationMs).toInt().coerceIn(0, durationMs.coerceAtLeast(0))
+                current.seekTo(target)
+                progressMs = target
+                if (!current.isPlaying) current.start()
+            } else if (current.isPlaying) {
+                current.pause()
+            } else {
+                current.start()
+            }
+            playing = current.isPlaying
             return
         }
+        stopPlayback()
+        if (entry.audioFile.isBlank()) return
         val file = graph.dictationStore.audioFile(entry)
         if (!file.exists()) {
             Toast.makeText(context, R.string.queue_audio_missing, Toast.LENGTH_SHORT).show()
             return
         }
-        stopPlayback()
         val next = MediaPlayer()
         try {
             next.setDataSource(file.absolutePath)
-            next.setOnCompletionListener {
-                playingId = null
-                player = null
-                it.release()
-            }
+            next.setOnCompletionListener { stopPlayback() }
             next.setOnErrorListener { failed, _, _ ->
-                playingId = null
-                player = null
+                stopPlayback()
                 failed.release()
                 true
             }
             next.prepare()
+            val total = next.duration.coerceAtLeast(0)
+            if (seek != null && total > 0) {
+                val target = (seek * total).toInt().coerceIn(0, total)
+                next.seekTo(target)
+                progressMs = target
+            }
             next.start()
             player = next
             playingId = entry.id
+            playing = true
+            durationMs = total
         } catch (e: Exception) {
             next.release()
             Toast.makeText(context, R.string.history_play_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun startSelecting() {
+        stopPlayback()
+        selecting = true
+        selected = emptySet()
+    }
+
+    fun stopSelecting() {
+        selecting = false
+        selected = emptySet()
+    }
+
+    fun toggle(entry: DictationEntry) {
+        selected = if (entry.id in selected) selected - entry.id else selected + entry.id
+    }
+
+    // The position of the loaded recording, while one is loaded - paused or playing.
+    LaunchedEffect(playingId, player) {
+        while (player != null) {
+            progressMs = runCatching { player?.currentPosition ?: progressMs }.getOrDefault(progressMs)
+            delay(250)
         }
     }
 
@@ -120,19 +190,96 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
             }
         } else {
             val pending = entries.count { it.waiting }
-            SectionCard(title = stringResource(R.string.history_title)) {
+            SectionCard(
+                title = stringResource(R.string.history_title),
+                trailing = {
+                    if (selecting) {
+                        IconButton(onClick = { stopSelecting() }) {
+                            Icon(AmberIcons.Close, contentDescription = stringResource(R.string.cancel), tint = AmberPalette.Muted)
+                        }
+                    } else {
+                        IconButton(onClick = { startSelecting() }) {
+                            Icon(AmberIcons.Checklist, contentDescription = stringResource(R.string.history_select), tint = AmberPalette.Primary)
+                        }
+                        if (entries.any { it.finished }) {
+                            IconButton(onClick = { confirmClear = true }) {
+                                Icon(AmberIcons.DeleteSweep, contentDescription = stringResource(R.string.history_clear), tint = AmberPalette.Muted)
+                            }
+                        }
+                    }
+                },
+            ) {
                 val storage = Formatter.formatShortFileSize(context, graph.dictationStore.storageBytes())
                 Text(stringResource(R.string.history_storage, storage), color = AmberPalette.Muted, style = MaterialTheme.typography.bodySmall)
                 if (pending > 0) {
                     Text(stringResource(R.string.history_pending, pending), color = AmberPalette.Primary, style = MaterialTheme.typography.bodySmall)
                 }
-                Hint(stringResource(R.string.history_retention))
+                if (selecting) {
+                    Text(
+                        stringResource(R.string.history_selected, selected.size),
+                        color = AmberPalette.Primary,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = { selected = entries.filter { it.finished }.mapTo(HashSet()) { it.id } },
+                        ) {
+                            Icon(AmberIcons.DoneAll, contentDescription = stringResource(R.string.history_select_finished), tint = AmberPalette.Primary)
+                        }
+                        IconButton(
+                            enabled = selected.isNotEmpty(),
+                            onClick = { confirmDeleteSelected = true },
+                        ) {
+                            Icon(
+                                AmberIcons.Delete,
+                                contentDescription = stringResource(R.string.history_delete_selected),
+                                tint = if (selected.isNotEmpty()) AmberPalette.Error else AmberPalette.Muted,
+                            )
+                        }
+                    }
+                }
+                val days = (DictationStore.MAX_AGE_MS / (24 * 60 * 60 * 1000)).toInt()
+                val limit = Formatter.formatShortFileSize(context, DictationStore.MAX_BYTES)
+                Hint(stringResource(R.string.history_retention, days, DictationStore.MAX_ENTRIES, limit))
             }
 
             entries.forEach { entry ->
+                val peaks = entry.peaks.ifEmpty { waveforms[entry.id].orEmpty() }
+                // Entries from before the waveform was stored get theirs once, from the WAV,
+                // then it is kept in the index like a new entry's.
+                LaunchedEffect(entry.id, entry.audioFile, entry.peaks.isEmpty()) {
+                    if (entry.peaks.isEmpty() && entry.audioFile.isNotBlank() && entry.id !in waveforms) {
+                        val computed = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val file = graph.dictationStore.audioFile(entry)
+                                if (!file.exists()) emptyList() else WaveformPeaks.peaks(PcmAudio.fromWav(file.readBytes()))
+                            }.getOrDefault(emptyList())
+                        }
+                        if (computed.isNotEmpty()) {
+                            waveforms[entry.id] = computed
+                            graph.dictationStore.savePeaks(entry.id, computed)
+                        }
+                    }
+                }
+
                 SectionCard(
                     title = formatDate(entry.createdAt),
                     subtitle = statusText(entry),
+                    modifier = if (selecting) Modifier.clickable { toggle(entry) } else Modifier,
+                    trailing = if (selecting) {
+                        {
+                            Checkbox(
+                                checked = entry.id in selected,
+                                onCheckedChange = { toggle(entry) },
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 ) {
                     if (entry.status == EntryStatus.DONE) {
                         if (entry.text.isBlank()) {
@@ -149,49 +296,98 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                     } else {
                         Hint(stringResource(if (entry.status == EntryStatus.TRANSCRIBING) R.string.history_transcribing else R.string.history_waiting))
                     }
+                    if (entry.finished && entry.audioFile.isBlank()) {
+                        Hint(stringResource(R.string.history_audio_gone))
+                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (entry.text.isNotBlank()) {
-                            GhostButton(stringResource(R.string.history_copy), onClick = { copy(entry) })
-                            GhostButton(
-                                stringResource(if (playingId == entry.id) R.string.history_stop else R.string.history_play),
-                                onClick = { play(entry) },
-                            )
-                        }
-                        if (entry.status == EntryStatus.PENDING || entry.status == EntryStatus.FAILED) {
-                            GhostButton(stringResource(R.string.history_retry), onClick = {
-                                scope.launch {
-                                    graph.dictationStore.retry(entry.id)
-                                    graph.dictationQueue.schedule()
+                    if (!selecting) {
+                        if (entry.audioFile.isNotBlank()) {
+                            val playLabel = when {
+                                playingId != entry.id -> stringResource(R.string.history_play)
+                                playing -> stringResource(R.string.history_pause)
+                                else -> stringResource(R.string.history_resume)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onClick = { play(entry) }, modifier = Modifier.size(44.dp)) {
+                                    Icon(
+                                        if (playingId == entry.id && playing) AmberIcons.Pause else AmberIcons.Play,
+                                        contentDescription = playLabel,
+                                        tint = AmberPalette.Primary,
+                                    )
                                 }
-                            })
-                        } else if (entry.status == EntryStatus.DONE) {
-                            GhostButton(stringResource(R.string.history_retranscribe), onClick = {
-                                stopPlayback()
-                                scope.launch {
-                                    graph.dictationStore.retry(entry.id)
-                                    graph.dictationQueue.schedule()
+                                Waveform(
+                                    peaks = peaks,
+                                    progress = if (playingId == entry.id && durationMs > 0) progressMs.toFloat() / durationMs else 0f,
+                                    onSeek = { play(entry, it) },
+                                    contentDescription = stringResource(R.string.history_seek),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .padding(horizontal = 6.dp),
+                                )
+                                if (entry.finished) {
+                                    IconButton(onClick = { removeAudioId = entry.id }, modifier = Modifier.size(44.dp)) {
+                                        Icon(AmberIcons.MusicOff, contentDescription = stringResource(R.string.history_remove_audio), tint = AmberPalette.Muted)
+                                    }
                                 }
-                            })
+                            }
+                            if (playingId == entry.id && durationMs > 0) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(formatDuration(progressMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
+                                    Spacer(Modifier.weight(1f))
+                                    Text(formatDuration(durationMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
+                                }
+                            }
                         }
-                        GhostButton(
-                            stringResource(R.string.history_delete),
-                            onClick = {
-                                stopPlayback()
-                                scope.launch { graph.dictationStore.delete(entry.id) }
-                            },
-                            color = AmberPalette.Error,
-                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (entry.text.isNotBlank()) {
+                                IconButton(onClick = { copy(entry) }, modifier = Modifier.size(44.dp)) {
+                                    Icon(AmberIcons.Copy, contentDescription = stringResource(R.string.history_copy), tint = AmberPalette.Primary)
+                                }
+                            }
+                            if ((entry.status == EntryStatus.PENDING || entry.status == EntryStatus.FAILED) && entry.audioFile.isNotBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            graph.dictationStore.retry(entry.id)
+                                            graph.dictationQueue.schedule()
+                                        }
+                                    },
+                                    modifier = Modifier.size(44.dp),
+                                ) {
+                                    Icon(AmberIcons.Replay, contentDescription = stringResource(R.string.history_retry), tint = AmberPalette.Primary)
+                                }
+                            } else if (entry.status == EntryStatus.DONE && entry.audioFile.isNotBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        stopPlayback()
+                                        scope.launch {
+                                            graph.dictationStore.retry(entry.id)
+                                            graph.dictationQueue.schedule()
+                                        }
+                                    },
+                                    modifier = Modifier.size(44.dp),
+                                ) {
+                                    Icon(AmberIcons.Replay, contentDescription = stringResource(R.string.history_retranscribe), tint = AmberPalette.Primary)
+                                }
+                            }
+                            IconButton(onClick = { confirmDeleteId = entry.id }, modifier = Modifier.size(44.dp)) {
+                                Icon(AmberIcons.Delete, contentDescription = stringResource(R.string.history_delete), tint = AmberPalette.Error)
+                            }
+                        }
                     }
                 }
-            }
-
-            if (entries.any { it.finished }) {
-                DangerAction(stringResource(R.string.history_clear)) { confirmClear = true }
             }
         }
     }
@@ -205,11 +401,72 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
+                    stopPlayback()
                     scope.launch { graph.dictationStore.clearCompleted() }
                 }) { Text(stringResource(R.string.clear), color = AmberPalette.Error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
+            },
+        )
+    }
+
+    confirmDeleteId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteId = null },
+            containerColor = AmberPalette.Surface,
+            title = { Text(stringResource(R.string.history_delete_title), color = AmberPalette.Text) },
+            text = { Hint(stringResource(R.string.history_delete_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteId = null
+                    if (playingId == id) stopPlayback()
+                    if (removeAudioId == id) removeAudioId = null
+                    scope.launch { graph.dictationStore.delete(id) }
+                }) { Text(stringResource(R.string.delete), color = AmberPalette.Error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteId = null }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
+            },
+        )
+    }
+
+    if (confirmDeleteSelected) {
+        val ids = selected
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelected = false },
+            containerColor = AmberPalette.Surface,
+            title = { Text(stringResource(R.string.history_delete_selected_title), color = AmberPalette.Text) },
+            text = { Hint(stringResource(R.string.history_delete_selected_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteSelected = false
+                    if (playingId in ids) stopPlayback()
+                    stopSelecting()
+                    scope.launch { graph.dictationStore.delete(ids) }
+                }) { Text(stringResource(R.string.delete), color = AmberPalette.Error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteSelected = false }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
+            },
+        )
+    }
+
+    removeAudioId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { removeAudioId = null },
+            containerColor = AmberPalette.Surface,
+            title = { Text(stringResource(R.string.history_remove_audio_title), color = AmberPalette.Text) },
+            text = { Hint(stringResource(R.string.history_remove_audio_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    removeAudioId = null
+                    if (playingId == id) stopPlayback()
+                    scope.launch { graph.dictationStore.deleteAudio(id) }
+                }) { Text(stringResource(R.string.history_remove_audio), color = AmberPalette.Error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeAudioId = null }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
             },
         )
     }

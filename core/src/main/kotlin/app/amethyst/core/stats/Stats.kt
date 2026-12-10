@@ -31,6 +31,16 @@ data class DictationStat(
     val cleanupModel: String? = null,
     /** Estimated, in millionths of a US dollar; null when the engine costs nothing. */
     val costMicroUsd: Long? = null,
+    /** What Groq reported for this cleanup; null for other services or when stats were off. */
+    val promptTokens: Int? = null,
+    val completionTokens: Int? = null,
+    val cachedTokens: Int? = null,
+    val groqRequestId: String? = null,
+    val remainingRequests: Int? = null,
+    val remainingTokens: Int? = null,
+    val remainingRequestsDay: Int? = null,
+    val remainingTokensDay: Int? = null,
+    val cleanupMs: Long? = null,
 )
 
 /**
@@ -146,6 +156,54 @@ data class StatsSummary(
             val sorted = values.sorted()
             return sorted[sorted.size / 2]
         }
+    }
+}
+
+/**
+ * Groq usage over a window: what the API actually reported, counted on this phone. Groq has no
+ * spend or balance endpoint for a key, so a dollar figure here is our price estimate, not a
+ * number from Groq. The headroom fields come from the rate-limit headers of the last request
+ * in the window.
+ */
+data class TelemetrySummary(
+    val count: Int,
+    val audioMs: Long,
+    val waitMs: Long,
+    val promptTokens: Int,
+    val completionTokens: Int,
+    val cachedTokens: Int,
+    val costMicroUsd: Long,
+    val remainingRequests: Int?,
+    val remainingTokens: Int?,
+    val remainingRequestsDay: Int?,
+    val remainingTokensDay: Int?,
+    val requestId: String?,
+) {
+    val averageWaitMs: Long get() = if (count == 0) 0 else waitMs / count
+
+    companion object {
+        fun of(stats: List<DictationStat>, from: Long, to: Long): TelemetrySummary {
+            val window = stats.filter { it.at in from..to }
+            val head = window.lastOrNull { it.hasHeadroom() }
+            return TelemetrySummary(
+                count = window.size,
+                audioMs = window.sumOf { it.audioMs },
+                waitMs = window.sumOf { it.waitMs },
+                promptTokens = window.sumOf { it.promptTokens ?: 0 },
+                completionTokens = window.sumOf { it.completionTokens ?: 0 },
+                cachedTokens = window.sumOf { it.cachedTokens ?: 0 },
+                costMicroUsd = window.sumOf { it.costMicroUsd ?: 0 },
+                remainingRequests = head?.remainingRequests,
+                remainingTokens = head?.remainingTokens,
+                remainingRequestsDay = head?.remainingRequestsDay,
+                remainingTokensDay = head?.remainingTokensDay,
+                requestId = head?.groqRequestId,
+            )
+        }
+
+        private fun DictationStat.hasHeadroom(): Boolean =
+            remainingRequests != null || remainingTokens != null ||
+                remainingRequestsDay != null || remainingTokensDay != null
     }
 }
 

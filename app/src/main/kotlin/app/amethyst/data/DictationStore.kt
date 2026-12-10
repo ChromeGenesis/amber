@@ -2,6 +2,7 @@ package app.amethyst.data
 
 import android.content.Context
 import app.amethyst.core.audio.PcmAudio
+import app.amethyst.core.audio.WaveformPeaks
 import app.amethyst.core.insert.InputTarget
 import java.io.File
 import java.util.UUID
@@ -57,6 +58,8 @@ data class DictationEntry(
     val completedAt: Long? = null,
     val inserted: Boolean = false,
     val copied: Boolean = false,
+    /** The recording's shape for its waveform; empty for entries saved before it existed. */
+    val peaks: List<Float> = emptyList(),
 ) {
     val failed: Boolean get() = status == EntryStatus.FAILED
     val finished: Boolean get() = status == EntryStatus.DONE || status == EntryStatus.FAILED
@@ -127,6 +130,7 @@ class DictationStore(
                     targetPackage = target?.packageName,
                     targetWindowId = target?.windowId,
                     targetFieldId = target?.fieldId,
+                    peaks = WaveformPeaks.peaks(audio),
                 )
                 val next = listOf(entry) + _entries.value
                 writeLocked(pruneLocked(next))
@@ -182,18 +186,40 @@ class DictationStore(
         it.copy(inserted = inserted, copied = copied)
     }
 
+    /** Keeps a waveform computed for an entry from before [DictationEntry.peaks] existed. */
+    suspend fun savePeaks(id: String, peaks: List<Float>) = update(id) {
+        it.copy(peaks = peaks)
+    }
+
     /** Puts a failed or done entry back in line for another attempt. */
     suspend fun retry(id: String) = update(id) {
         it.copy(status = EntryStatus.PENDING, error = null, startedAt = null, attempts = 0)
     }
 
-    suspend fun delete(id: String) {
+    /** Deletes these entries and their audio, waiting ones included - the user asked for exactly these. */
+    suspend fun delete(ids: Collection<String>) {
+        awaitLoaded()
+        if (ids.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val remove = _entries.value.filter { it.id in ids }
+                remove.forEach { if (it.audioFile.isNotBlank()) File(dir, it.audioFile).delete() }
+                writeLocked(_entries.value.filterNot { it.id in ids })
+            }
+        }
+    }
+
+    /** One entry, as the single-row Delete button asks for it. */
+    suspend fun delete(id: String) = delete(listOf(id))
+
+    /** Deletes only a finished entry's recording; its text and the entry itself stay. */
+    suspend fun deleteAudio(id: String) {
         awaitLoaded()
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 val entry = _entries.value.firstOrNull { it.id == id } ?: return@withLock
-                File(dir, entry.audioFile).delete()
-                writeLocked(_entries.value.filterNot { it.id == id })
+                if (entry.audioFile.isNotBlank()) File(dir, entry.audioFile).delete()
+                writeLocked(_entries.value.map { if (it.id == id) it.copy(audioFile = "") else it })
             }
         }
     }
@@ -205,7 +231,7 @@ class DictationStore(
             mutex.withLock {
                 val keep = _entries.value.filter { it.waiting }
                 val remove = _entries.value.filterNot { it.waiting }
-                remove.forEach { File(dir, it.audioFile).delete() }
+                remove.forEach { if (it.audioFile.isNotBlank()) File(dir, it.audioFile).delete() }
                 writeLocked(keep)
             }
         }
@@ -227,6 +253,7 @@ class DictationStore(
     fun audioFile(entry: DictationEntry): File = File(dir, entry.audioFile)
 
     suspend fun loadAudio(entry: DictationEntry): PcmAudio? = withContext(Dispatchers.IO) {
+        if (entry.audioFile.isBlank()) return@withContext null
         runCatching { PcmAudio.fromWav(audioFile(entry).readBytes()) }.getOrNull()
     }
 
@@ -238,7 +265,7 @@ class DictationStore(
     }
 
     /** Bytes of all saved recordings, for the history header. */
-    fun storageBytes(): Long = _entries.value.sumOf { audioFile(it).length() }
+    fun storageBytes(): Long = _entries.value.sumOf { if (it.audioFile.isBlank()) 0L else audioFile(it).length() }
 
     private suspend fun update(id: String, transform: (DictationEntry) -> DictationEntry) {
         awaitLoaded()
@@ -259,7 +286,7 @@ class DictationStore(
         }.getOrDefault(emptyList())
         // A recording whose file vanished cannot be retried; keep the text if it had any.
         val repaired = saved.map { entry ->
-            if (entry.waiting && !File(dir, entry.audioFile).exists()) {
+            if (entry.waiting && (entry.audioFile.isBlank() || !File(dir, entry.audioFile).exists())) {
                 entry.copy(status = EntryStatus.FAILED, error = "The recording file is missing.")
             } else {
                 entry
@@ -270,7 +297,9 @@ class DictationStore(
         val known = repaired.mapTo(HashSet()) { it.audioFile }
         dir.listFiles { file -> file.isFile && file.extension == "wav" && file.name !in known }
             ?.forEach { it.delete() }
-        _entries.value = repaired.sortedByDescending { it.createdAt }
+        // Enforce the limits on opening too: age and count catch up even if no new dictation
+        // has come in since the last start (the per-update prune only runs when one does).
+        _entries.value = pruneLocked(repaired).sortedByDescending { it.createdAt }
         writeLocked(_entries.value)
     }
 
@@ -296,7 +325,7 @@ class DictationStore(
     private fun pruneLocked(list: List<DictationEntry>): List<DictationEntry> {
         val now = System.currentTimeMillis()
         val keep = list.toMutableList()
-        var total = keep.sumOf { File(dir, it.audioFile).length() }
+        var total = keep.sumOf { if (it.audioFile.isBlank()) 0L else File(dir, it.audioFile).length() }
 
         fun oldestFinished(): DictationEntry? = keep
             .filter { it.finished }
@@ -309,9 +338,11 @@ class DictationStore(
             val overBytes = total > MAX_BYTES
             val overAge = age > MAX_AGE_MS
             if (!overCount && !overBytes && !overAge) break
-            val bytes = File(dir, candidate.audioFile).length()
-            File(dir, candidate.audioFile).delete()
-            total -= bytes
+            if (candidate.audioFile.isNotBlank()) {
+                val bytes = File(dir, candidate.audioFile).length()
+                File(dir, candidate.audioFile).delete()
+                total -= bytes
+            }
             keep.remove(candidate)
         }
         return keep

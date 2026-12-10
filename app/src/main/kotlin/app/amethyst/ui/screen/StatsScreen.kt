@@ -21,7 +21,9 @@ import androidx.compose.ui.unit.dp
 import app.amethyst.R
 import app.amethyst.core.privacy.TrustLevel
 import app.amethyst.core.settings.AmethystSettings
+import app.amethyst.core.stats.DictationStat
 import app.amethyst.core.stats.StatsSummary
+import app.amethyst.core.stats.TelemetrySummary
 import app.amethyst.ui.DangerAction
 import app.amethyst.ui.DayBars
 import app.amethyst.ui.Figure
@@ -46,6 +48,7 @@ import java.util.Locale
 fun StatsScreen(
     settings: AmethystSettings,
     stats: StatsSummary?,
+    records: List<DictationStat>,
     today: Long,
     engineName: (String) -> String,
     appName: (String) -> String,
@@ -123,6 +126,8 @@ fun StatsScreen(
                 }
                 if (stats.costUsd > 0) ValueRow(stringResource(R.string.stats_costs), formatUsd(stats.costUsd))
             }
+
+            TelemetryCard(records, today)
         }
 
         SectionCard(title = stringResource(R.string.stats_time_saved), subtitle = stringResource(R.string.stats_time_saved_subtitle)) {
@@ -171,6 +176,50 @@ private fun WeekdayLabels(today: Long, days: Int) {
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+/** What the phone saw and Groq reported, for the last five hours and today. */
+private const val FIVE_HOURS_MS = 5L * 60 * 60 * 1000
+
+@Composable
+private fun TelemetryCard(records: List<DictationStat>, today: Long) {
+    val now = System.currentTimeMillis()
+    val fiveHours = TelemetrySummary.of(records, now - FIVE_HOURS_MS, now)
+    val dayStart = LocalDate.ofEpochDay(today).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val todayUsage = TelemetrySummary.of(records, dayStart, now)
+    SectionCard(
+        title = stringResource(R.string.stats_usage),
+        subtitle = stringResource(R.string.stats_usage_note),
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            Figure(formatCount(fiveHours.count), stringResource(R.string.stats_usage_5h), Modifier.weight(1f))
+            Figure(formatMinutes(fiveHours.audioMs / 60_000.0), stringResource(R.string.stats_usage_audio), Modifier.weight(1f))
+            Figure(formatCount(fiveHours.promptTokens + fiveHours.completionTokens), stringResource(R.string.stats_usage_tokens), Modifier.weight(1f))
+        }
+        ValueRow(stringResource(R.string.stats_usage_in), formatCount(fiveHours.promptTokens))
+        ValueRow(stringResource(R.string.stats_usage_out), formatCount(fiveHours.completionTokens))
+        if (fiveHours.cachedTokens > 0) {
+            ValueRow(stringResource(R.string.stats_usage_cached), formatCount(fiveHours.cachedTokens))
+        }
+        ValueRow(stringResource(R.string.stats_usage_cost), formatUsd(fiveHours.costMicroUsd / 1_000_000.0))
+        ValueRow(stringResource(R.string.stats_usage_wait), formatSeconds(fiveHours.averageWaitMs))
+        ValueRow(stringResource(R.string.stats_usage_today), formatCount(todayUsage.count))
+
+        val head = fiveHours.takeIf {
+            it.remainingRequests != null || it.remainingTokens != null ||
+                it.remainingRequestsDay != null || it.remainingTokensDay != null
+        }
+        if (head != null) {
+            Text(stringResource(R.string.stats_usage_headroom), style = MaterialTheme.typography.titleSmall, color = AmberPalette.Text)
+            head.remainingRequests?.let { ValueRow(stringResource(R.string.stats_usage_requests_min), "$it") }
+            head.remainingTokens?.let { ValueRow(stringResource(R.string.stats_usage_tokens_min), formatCount(it)) }
+            head.remainingRequestsDay?.let { ValueRow(stringResource(R.string.stats_usage_requests_day), "$it") }
+            head.remainingTokensDay?.let { ValueRow(stringResource(R.string.stats_usage_tokens_day), formatCount(it)) }
+        } else {
+            Hint(stringResource(R.string.stats_usage_headroom_none))
+        }
+        Hint(stringResource(R.string.stats_usage_disclaimer))
     }
 }
 

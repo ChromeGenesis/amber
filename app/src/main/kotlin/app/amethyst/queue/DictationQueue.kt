@@ -29,6 +29,7 @@ import app.amethyst.core.settings.LanguageList
 import app.amethyst.core.settings.WritingStyle
 import app.amethyst.core.text.ChatCleanup
 import app.amethyst.core.text.LanguageGuess
+import app.amethyst.core.text.PersonalDictionary
 import app.amethyst.data.DictationEntry
 import app.amethyst.data.DictationStore
 import java.util.concurrent.TimeUnit
@@ -129,7 +130,10 @@ class DictationQueue(
         try {
             val result = engine.transcribe(
                 audio,
-                TranscribeOptions(languageTag = LanguageList.forDictation(config)),
+                TranscribeOptions(
+                    languageTag = LanguageList.forDictation(config),
+                    vocabularyHint = PersonalDictionary.hint(settings.personalDictionary),
+                ),
             )
             val failure = result.exceptionOrNull()
             if (failure != null) {
@@ -138,7 +142,10 @@ class DictationQueue(
             }
             val transcript = result.getOrThrow()
             val cleaned = clean(transcript.text, entry.targetPackage, settings)
-            Outcome.Done(raw = transcript.text, text = cleaned)
+            Outcome.Done(
+                raw = transcript.text,
+                text = PersonalDictionary.apply(cleaned, settings.personalDictionary),
+            )
         } finally {
             engine.close()
         }
@@ -159,6 +166,7 @@ class DictationQueue(
                 instruction = profile?.instruction,
                 generalInstruction = settings.cleanupInstruction,
                 language = language,
+                dictionary = settings.personalDictionary,
             )
         }
         return result?.getOrNull()?.text ?: raw

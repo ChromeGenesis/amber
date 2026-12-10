@@ -98,4 +98,22 @@
     </plurals>
     <string name="usd_under_cent">unter 0,01 $</string>
     <string name="usd">%1$s $</string>
+    <string name="stats_usage">Groq-Nutzung</string>
+    <string name="stats_usage_note">Auf diesem Handy gezählt aus dem, was Groq in jeder Antwort gemeldet hat.</string>
+    <string name="stats_usage_5h">Letzte 5 Stunden</string>
+    <string name="stats_usage_audio">Sprache</string>
+    <string name="stats_usage_tokens">Tokens</string>
+    <string name="stats_usage_in">Eingabe-Tokens</string>
+    <string name="stats_usage_out">Ausgabe-Tokens</string>
+    <string name="stats_usage_cached">Aus dem Cache</string>
+    <string name="stats_usage_cost">Geschätzte Kosten</string>
+    <string name="stats_usage_wait">Durchschnittliche Wartezeit</string>
+    <string name="stats_usage_today">Diktate heute</string>
+    <string name="stats_usage_headroom">Groq-Restkapazität</string>
+    <string name="stats_usage_headroom_none">Noch keine Raten-Limits gemeldet.</string>
+    <string name="stats_usage_requests_min">Anfragen übrig / Minute</string>
+    <string name="stats_usage_tokens_min">Tokens übrig / Minute</string>
+    <string name="stats_usage_requests_day">Anfragen übrig / Tag</string>
+    <string name="stats_usage_tokens_day">Tokens übrig / Tag</string>
+    <string name="stats_usage_disclaimer">Groq hat keine API für Ausgaben oder Guthaben eines Schlüssels. Kosten sind Schätzungen aus Antwort-Tokens und Groqs veröffentlichten Preisen.</string>
 </resources>

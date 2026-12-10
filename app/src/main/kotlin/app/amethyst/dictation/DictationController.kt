@@ -19,6 +19,7 @@ import app.amethyst.R
 import app.amethyst.Texts
 import app.amethyst.accessibility.FieldEditor
 import app.amethyst.capture.AudioCapture
+import app.amethyst.audio.DictationAudioFocus
 import app.amethyst.capture.MicForegroundService
 import app.amethyst.capture.MicProxyActivity
 import app.amethyst.core.audio.DiscardReason
@@ -82,6 +83,7 @@ import app.amethyst.core.stats.ServerCost
 import app.amethyst.core.stats.countWords
 import app.amethyst.core.text.ChatCleanup
 import app.amethyst.core.text.LanguageGuess
+import app.amethyst.core.text.PersonalDictionary
 import app.amethyst.core.text.Transcript
 import app.amethyst.core.text.TranscriptNormalizer
 import app.amethyst.data.PhoneLocales
@@ -125,6 +127,7 @@ class DictationController(
     val state: StateFlow<DictationState> = _state.asStateFlow()
 
     private val capture = AudioCapture()
+    private val audioFocus = DictationAudioFocus(context)
     private val stopRequested = AtomicBoolean(false)
 
     /** This run's pause from the bubble's menu ([pause]); a new one for every run. */
@@ -379,7 +382,15 @@ class DictationController(
         // Also set here, synchronously: anything watching the state must see the dictation
         // begin before the coroutine gets its first dispatch.
         _state.value = DictationState.Starting
-        job = scope.launch { run(source) }
+        job = scope.launch {
+            try {
+                run(source)
+            } finally {
+                // A safety net: stop(), cancel() and the end of capture already give it back
+                // the moment speaking ends; this covers a path that returned early.
+                audioFocus.release()
+            }
+        }
     }
 
     /**
@@ -431,6 +442,9 @@ class DictationController(
 
     /** Finish the current recording and transcribe what was captured. */
     fun stop() {
+        // Speaking is over at this tap; the upload, recognition and cleanup that follow do
+        // not need the microphone, so another app may have the audio back now.
+        audioFocus.release()
         stopRequested.set(true)
         if (!isRunning && _state.value is DictationState.Starting) handover.stop()
         selfCapturing?.requestStop()
@@ -438,6 +452,7 @@ class DictationController(
 
     /** Throw the current recording away - also one still being handed to the proxy activity. */
     fun cancel() {
+        audioFocus.release()
         handover.cancel()
         job?.cancel()
         _state.value = DictationState.Idle
@@ -601,7 +616,10 @@ class DictationController(
         }
         warmUpConnections(engine, engineConfig, settings)
 
-        val options = TranscribeOptions(languageTag = LanguageList.forDictation(engineConfig))
+        val options = TranscribeOptions(
+            languageTag = LanguageList.forDictation(engineConfig),
+            vocabularyHint = PersonalDictionary.hint(settings.personalDictionary),
+        )
         val appLabels = appLabelsOnce()
         if (engine is ParakeetEngine) {
             trace?.modelWarm = graph.sherpaRuntime.isLoaded(graph.parakeetModels.dir.path)
@@ -689,6 +707,7 @@ class DictationController(
         options: TranscribeOptions,
     ): Transcript? {
         selfCapturing = engine
+        if (graph.settings.value.capture.pauseOtherAudio) audioFocus.request()
         _state.value = DictationState.Listening()
         // Recognition overlaps with listening here; the whole call counts as both.
         trace?.recordingStarts()
@@ -702,6 +721,8 @@ class DictationController(
                 onPartial = { partial -> updateListening { it.copy(partial = partial) } },
             ),
         )
+        // The engine owns the microphone; it is done with it when listen returns.
+        audioFocus.release()
 
         trace?.recordingEnds()
         trace?.transcribingEnds()
@@ -741,6 +762,7 @@ class DictationController(
         /** This run's pause from the bubble's menu. */
         pause: RecordingPause,
     ): Transcript? {
+        if (graph.settings.value.capture.pauseOtherAudio) audioFocus.request()
         _state.value = DictationState.Listening()
         loudness = LoudnessLog()
 
@@ -782,10 +804,14 @@ class DictationController(
                 pause = pause,
             )
         } catch (e: Throwable) {
+            audioFocus.release()
             chunked?.cancel()
             prepared?.chunks?.cancel()
             throw e
         }
+        // The recording is complete here, whatever its outcome. Everything after this point
+        // is upload, recognition and cleanup; the focus belongs back to whatever was playing.
+        audioFocus.release()
         if (outcome !is AudioCapture.Outcome.Captured || outcome.chunks == 0) chunked?.cancel()
         if (outcome !is AudioCapture.Outcome.Captured) prepared?.chunks?.cancel()
 
@@ -992,7 +1018,10 @@ class DictationController(
         val scope = CoroutineScope(currentCoroutineContext())
         // The model loads while the user speaks; a failure shows when it is asked for text.
         scope.launch { engine.warmUp() }
-        val options = TranscribeOptions(languageTag = LanguageList.forDictation(config))
+        val options = TranscribeOptions(
+            languageTag = LanguageList.forDictation(config),
+            vocabularyHint = PersonalDictionary.hint(graph.settings.value.personalDictionary),
+        )
         return Prepared(config, engine, options, ChunkedTranscription(engine, options, scope))
     }
 
@@ -1185,7 +1214,13 @@ class DictationController(
             wait.plan(*listOfNotNull(WaitProgress.Step.RECOGNIZE to recognizeMs, cleanupMs?.let { WaitProgress.Step.CLEANUP to it }).toTypedArray())
             _state.value = DictationState.Transcribing(wait)
             val result = try {
-                other.transcribe(audio, TranscribeOptions(languageTag = LanguageList.forDictation(config)))
+                other.transcribe(
+                    audio,
+                    TranscribeOptions(
+                        languageTag = LanguageList.forDictation(config),
+                        vocabularyHint = PersonalDictionary.hint(settings.personalDictionary),
+                    ),
+                )
             } finally {
                 runCatching { other.close() }
             }
@@ -1259,6 +1294,7 @@ class DictationController(
                         instruction = profile?.instruction,
                         generalInstruction = settings.cleanupInstruction,
                         language = language,
+                        dictionary = settings.personalDictionary,
                     ) { done -> wait?.report(WaitProgress.Step.CLEANUP, done) }
                 }
                 // "As recognized" from the quick menu wins over a cleanup still on its way.
@@ -1284,6 +1320,8 @@ class DictationController(
                 graph.saveEstimates()
                 trace?.cleanupModel = cleanup.model
                 trace?.cleanupEngineId = choice.engineId
+                trace?.apiUsage = cleaned.usage
+                trace?.rateLimits = cleaned.limits
                 transcript.copy(
                     text = cleaned.text,
                     formatted = true,
@@ -1429,7 +1467,9 @@ class DictationController(
         engineId: String,
     ): DeliveryResult {
         val cleaned = TranscriptNormalizer.normalize(
-            transcript.text,
+            // A known wrong spelling is fixed after the cleanup, so the rule holds whatever the
+            // model returned; a term only reaches the prompt.
+            PersonalDictionary.apply(transcript.text, settings.personalDictionary),
             settings.capture.toNormalizeOptions(),
             language = transcript.detectedLanguage ?: settings.engines.firstOrNull { it.id == engineId }?.let { LanguageList.spokenHint(it, PhoneLocales.tags()) },
             // Whether the field takes them is decided at insertion (InsertionEngine).
@@ -1643,6 +1683,15 @@ class DictationController(
                 waitMs = trace?.sinceStopMs ?: transcript.latencyMs,
                 app = (startTarget?.packageName ?: targetPackage)?.takeIf { it != context.packageName },
                 cleanupModel = trace?.cleanupModel,
+                promptTokens = trace?.apiUsage?.promptTokens,
+                completionTokens = trace?.apiUsage?.completionTokens,
+                cachedTokens = trace?.apiUsage?.cachedTokens,
+                groqRequestId = trace?.apiUsage?.requestId,
+                remainingRequests = trace?.rateLimits?.remainingRequests,
+                remainingTokens = trace?.rateLimits?.remainingTokens,
+                remainingRequestsDay = trace?.rateLimits?.remainingRequestsDay,
+                remainingTokensDay = trace?.rateLimits?.remainingTokensDay,
+                cleanupMs = trace?.apiUsage?.totalMs ?: trace?.apiUsage?.completionMs,
                 // Recognition and cleanup each priced by the provider that did it; an own server
                 // gives null.
                 costMicroUsd = run {

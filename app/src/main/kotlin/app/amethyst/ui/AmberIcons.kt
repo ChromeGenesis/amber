@@ -101,6 +101,47 @@ object AmberIcons {
 
     /** info - a note before Android's settings open. */
     val Info: ImageVector by lazy { symbol("Info", "M480-280q17 0 28.5-11.5T520-320v-160q0-17-11.5-28.5T480-520q-17 0-28.5 11.5T440-480v160q0 17 11.5 28.5T480-280Zm0-320q17 0 28.5-11.5T520-640q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640q0 17 11.5 28.5T480-600Zm0 520q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z") }
+
+    /** play_arrow - play a recording. */
+    val Play: ImageVector by lazy { symbol("Play", "M8 5v14l11-7z", viewport = 24f) }
+
+    /** pause - pause a recording. */
+    val Pause: ImageVector by lazy { symbol("Pause", "M6 5h4v14H6zM14 5h4v14h-4z", viewport = 24f) }
+
+    /** content_copy - copy the text. */
+    val Copy: ImageVector by lazy {
+        symbol("Copy", "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z", viewport = 24f)
+    }
+
+    /** delete - delete this entry and its recording. */
+    val Delete: ImageVector by lazy {
+        symbol("Delete", "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z", viewport = 24f)
+    }
+
+    /** checklist - pick entries in the history. */
+    val Checklist: ImageVector by lazy {
+        symbol("Checklist", "M22 7h-9v2h9V7zm0 8h-9v2h9v-2zM7 7H3v2h4v4h2V7H7zm0 8H3v2h4v4h2v-6H7z", viewport = 24f)
+    }
+
+    /** done_all - select all finished entries. */
+    val DoneAll: ImageVector by lazy {
+        symbol("DoneAll", "M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z", viewport = 24f)
+    }
+
+    /** close - leave selection mode. */
+    val Close: ImageVector by lazy {
+        symbol("Close", "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z", viewport = 24f)
+    }
+
+    /** music_off - remove the recording but keep the text. */
+    val MusicOff: ImageVector by lazy {
+        symbol("MusicOff", "M4.27 3 3 4.27l9 9v.28c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4v-1.73L19.73 21 21 19.73 4.27 3zM14 7h4V3h-6v5.18l2 2z", viewport = 24f)
+    }
+
+    /** delete_sweep - clear all finished entries. */
+    val DeleteSweep: ImageVector by lazy {
+        symbol("DeleteSweep", "M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z", viewport = 24f)
+    }
 }
 
 /**

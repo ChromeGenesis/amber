@@ -68,6 +68,9 @@
     <string name="bubble_vibrate_note">On start, success and failure</string>
     <string name="bubble_position">Position</string>
     <string name="bubble_position_note">Docks at the left or right edge, wherever you drop it</string>
+    <string name="bubble_while_dictating">While you dictate</string>
+    <string name="bubble_pause_audio">Pause other audio</string>
+    <string name="bubble_pause_audio_note">Music and podcasts pause when Amber listens, and resume when you tap to stop. Apps that ignore audio focus keep playing.</string>
     <string name="reset">Reset</string>
     <string name="bubble_hidden_group">Hidden in</string>
     <string name="bubble_hidden_note">Games, or apps with their own voice input.</string>

@@ -3,6 +3,8 @@ package app.amethyst.dictation
 import android.app.ActivityManager
 import android.os.SystemClock
 import app.amethyst.core.engine.EngineRouting
+import app.amethyst.core.stats.ApiUsage
+import app.amethyst.core.stats.RateLimits
 import java.io.File
 
 /**
@@ -66,6 +68,10 @@ internal class RunTrace(val route: String) {
 
     /** The engine whose server ran [cleanupModel] - the cleanup is priced by its provider. */
     var cleanupEngineId: String? = null
+
+    /** What the cleanup API reported for this run, when it reports usage at all. */
+    var apiUsage: ApiUsage? = null
+    var rateLimits: RateLimits? = null
 
     /** Whether the field was looked for again when Android said none had focus, and how that went. */
     var refind: String? = null

@@ -98,4 +98,22 @@
     </plurals>
     <string name="usd_under_cent">under $0.01</string>
     <string name="usd">$%1$s</string>
+    <string name="stats_usage">Groq usage</string>
+    <string name="stats_usage_note">Counted on this phone from what Groq reported in each reply.</string>
+    <string name="stats_usage_5h">Last 5 hours</string>
+    <string name="stats_usage_audio">Speech</string>
+    <string name="stats_usage_tokens">Tokens</string>
+    <string name="stats_usage_in">Input tokens</string>
+    <string name="stats_usage_out">Output tokens</string>
+    <string name="stats_usage_cached">From cache</string>
+    <string name="stats_usage_cost">Estimated cost</string>
+    <string name="stats_usage_wait">Average wait</string>
+    <string name="stats_usage_today">Dictations today</string>
+    <string name="stats_usage_headroom">Groq headroom</string>
+    <string name="stats_usage_headroom_none">No rate-limit details seen yet.</string>
+    <string name="stats_usage_requests_min">Requests left / minute</string>
+    <string name="stats_usage_tokens_min">Tokens left / minute</string>
+    <string name="stats_usage_requests_day">Requests left / day</string>
+    <string name="stats_usage_tokens_day">Tokens left / day</string>
+    <string name="stats_usage_disclaimer">Groq has no spend or balance API for a key. Costs are estimates from response tokens and prices published by Groq.</string>
 </resources>

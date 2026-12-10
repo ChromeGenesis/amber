@@ -68,6 +68,9 @@
     <string name="bubble_vibrate_note">Bei Start, Erfolg und Fehler</string>
     <string name="bubble_position">Position</string>
     <string name="bubble_position_note">Dockt am linken oder rechten Rand an, wo du sie loslässt</string>
+    <string name="bubble_while_dictating">Während des Diktats</string>
+    <string name="bubble_pause_audio">Andere Wiedergabe pausieren</string>
+    <string name="bubble_pause_audio_note">Musik und Podcasts pausieren, wenn Amber zuhört, und laufen weiter, wenn du zum Stoppen tippst. Apps, die sich nicht pausieren lassen, spielen weiter.</string>
     <string name="reset">Zurücksetzen</string>
     <string name="bubble_hidden_group">Ausgeblendet in</string>
     <string name="bubble_hidden_note">Spiele oder Apps mit eigener Spracheingabe.</string>

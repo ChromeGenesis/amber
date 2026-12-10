@@ -514,6 +514,17 @@ fun BubbleScreen(
             }
         }
 
+        SectionCard(title = stringResource(R.string.bubble_while_dictating)) {
+            ToggleRow(
+                label = stringResource(R.string.bubble_pause_audio),
+                description = stringResource(R.string.bubble_pause_audio_note),
+                checked = settings.capture.pauseOtherAudio,
+                onChange = { value ->
+                    onUpdateSettings { it.copy(capture = it.capture.copy(pauseOtherAudio = value)) }
+                },
+            )
+        }
+
         // Put together by hand: advanced, so who only dictates keeps the menu as it is - but a
         // menu of one's own stays in reach after the switch goes off.
         if (SettingsLayout.showsQuickMenu(bubble, settings.ui.advanced)) {
