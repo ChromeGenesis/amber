@@ -2,14 +2,19 @@ package app.amethyst.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,13 +43,16 @@ import app.amethyst.core.settings.CleanupChoice
 import app.amethyst.core.settings.EngineConfig
 import app.amethyst.core.settings.FallbackMode
 import app.amethyst.core.settings.FallbackSettings
-import app.amethyst.core.settings.SettingsItem
-import app.amethyst.core.settings.SettingsLayout
 import app.amethyst.core.settings.WritingStyle
 import app.amethyst.core.text.ChatCleanup
+import app.amethyst.core.text.DictionaryEntry
+import app.amethyst.core.text.PersonalDictionary
+import app.amethyst.ui.ChevronRight
 import app.amethyst.ui.ExpandChevron
+import app.amethyst.ui.GhostButton
 import app.amethyst.ui.Hint
 import app.amethyst.ui.RadioRow
+import app.amethyst.ui.RowDivider
 import app.amethyst.ui.SectionCard
 import app.amethyst.ui.ToggleRow
 import app.amethyst.ui.Unfold
@@ -92,7 +100,9 @@ fun CleanupScreen(
             CleanupServiceList(settings, access, services, inUse = current, sheet = sheet, write = CleanupServices::forEveryApp)
             CleanupLeavesPhoneHint(settings.activeEngine?.trustLevelForDisplay(), row?.engine?.trustLevelForDisplay())
         }
-        if (SettingsLayout.shows(SettingsItem.CLEANUP_INSTRUCTION, settings.ui.advanced)) CleanupInstructionCard(settings, access.onUpdateSettings)
+        CleanupDictionaryCard(settings, access.onUpdateSettings)
+        CleanupInstructionCard(settings, access.onUpdateSettings)
+        CleanupPromptCard(settings)
     }
 }
 
@@ -100,8 +110,218 @@ fun CleanupScreen(
 private const val ADDITION_SAVE_MS = 600L
 
 /**
- * The user's own addition for every app, and the prompt it ends up in - read-only, so what the
- * cleanup model is told is never a secret. The fixed rules come first and win over the addition.
+ * The personal dictionary: one row per word, a dialog to add or edit it, and the switch that
+ * turns a hint into an exact replacement. Always on the Cleanup page - a name the recognizer
+ * keeps missing is not an advanced setting.
+ */
+@Composable
+private fun CleanupDictionaryCard(
+    settings: AmethystSettings,
+    onUpdateSettings: ((AmethystSettings) -> AmethystSettings) -> Unit,
+) {
+    var editing by remember { mutableStateOf<Int?>(null) }
+    val entries = settings.personalDictionary
+
+    SectionCard(
+        title = stringResource(R.string.dictionary_title),
+        subtitle = stringResource(R.string.dictionary_subtitle),
+        learnMore = stringResource(R.string.dictionary_more),
+    ) {
+        if (entries.isEmpty()) Hint(stringResource(R.string.dictionary_empty))
+        entries.forEachIndexed { index, entry ->
+            if (index > 0) RowDivider()
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(AmberShapes.Inner)
+                    .clickable { editing = index }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(entry.term, style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text)
+                    val heard = entry.heard.filter { it.isNotBlank() }
+                    if (heard.isNotEmpty()) {
+                        Hint(
+                            stringResource(
+                                if (entry.correct) R.string.dictionary_fixes else R.string.dictionary_hears,
+                                heard.joinToString(", "),
+                            ),
+                        )
+                    }
+                }
+                ChevronRight()
+            }
+        }
+        if (entries.size < PersonalDictionary.MAX_ENTRIES) {
+            GhostButton(stringResource(R.string.dictionary_add), onClick = { editing = -1 })
+        } else {
+            Hint(stringResource(R.string.dictionary_full, PersonalDictionary.MAX_ENTRIES))
+        }
+    }
+
+    val index = editing ?: return
+    val entry = entries.getOrNull(index)
+    if (index >= 0 && entry == null) {
+        editing = null
+        return
+    }
+    DictionaryDialog(
+        entry = entry,
+        existing = entries,
+        editing = index.takeIf { it >= 0 },
+        onSave = { saved ->
+            val updated = entries.toMutableList()
+            if (index >= 0) updated[index] = saved else updated += saved
+            onUpdateSettings { it.copy(personalDictionary = PersonalDictionary.sanitized(updated)) }
+            editing = null
+        },
+        onDelete = if (index >= 0) {
+            {
+                onUpdateSettings { current -> current.copy(personalDictionary = entries.filterIndexed { i, _ -> i != index }) }
+                editing = null
+            }
+        } else {
+            null
+        },
+        onDismiss = { editing = null },
+    )
+}
+
+/** One word: its spelling, the forms the recognizer writes instead, and whether they always replace. */
+@Composable
+private fun DictionaryDialog(
+    entry: DictionaryEntry?,
+    existing: List<DictionaryEntry>,
+    editing: Int?,
+    onSave: (DictionaryEntry) -> Unit,
+    onDelete: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    var term by remember(entry) { mutableStateOf(entry?.term.orEmpty()) }
+    var heardText by remember(entry) { mutableStateOf(entry?.heard.orEmpty().joinToString(", ")) }
+    var correct by remember(entry) { mutableStateOf(entry?.correct == true) }
+    val heard = remember(heardText) {
+        heardText.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+    val duplicate = PersonalDictionary.taken(existing, term, editing)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AmberPalette.Surface,
+        shape = AmberShapes.Card,
+        title = { Text(stringResource(if (entry == null) R.string.dictionary_add else R.string.dictionary_edit), color = AmberPalette.Text) },
+        text = {
+            Column(
+                Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = term,
+                    onValueChange = { term = it.take(PersonalDictionary.MAX_CHARS) },
+                    label = { Text(stringResource(R.string.dictionary_term)) },
+                    placeholder = { Text(stringResource(R.string.dictionary_term_placeholder)) },
+                    supportingText = { Text(stringResource(R.string.char_count, term.length, PersonalDictionary.MAX_CHARS)) },
+                    singleLine = true,
+                    shape = AmberShapes.Inner,
+                    colors = fieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = heardText,
+                    onValueChange = { heardText = it.take(PersonalDictionary.MAX_CHARS * 8) },
+                    label = { Text(stringResource(R.string.dictionary_heard)) },
+                    placeholder = { Text(stringResource(R.string.dictionary_heard_placeholder)) },
+                    supportingText = { Text(stringResource(R.string.dictionary_heard_note)) },
+                    minLines = 1,
+                    maxLines = 3,
+                    shape = AmberShapes.Inner,
+                    colors = fieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (heard.isNotEmpty()) {
+                    ToggleRow(
+                        stringResource(R.string.dictionary_correct),
+                        stringResource(R.string.dictionary_correct_note),
+                        checked = correct,
+                        onChange = { correct = it },
+                    )
+                }
+                if (duplicate) Hint(stringResource(R.string.dictionary_duplicate), AmberPalette.Error)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = term.isNotBlank() && !duplicate,
+                onClick = { onSave(DictionaryEntry(term.trim(), heard, correct && heard.isNotEmpty())) },
+            ) {
+                Text(stringResource(R.string.save), color = AmberPalette.Primary)
+            }
+        },
+        dismissButton = {
+            Row {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) { Text(stringResource(R.string.delete), color = AmberPalette.Error) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
+            }
+        },
+    )
+}
+
+/** The assembled prompt, read-only: the fixed rules, the dictionary, the instructions, the style. */
+@Composable
+private fun CleanupPromptCard(settings: AmethystSettings) {
+    var show by rememberSaveable { mutableStateOf(false) }
+    SectionCard(
+        title = stringResource(R.string.cleanup_prompt_title),
+        subtitle = stringResource(R.string.cleanup_prompt_subtitle),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(AmberShapes.Inner)
+                .clickable { show = !show }
+                .foldState(show)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.cleanup_view_prompt), style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text, modifier = Modifier.weight(1f))
+            ExpandChevron(show)
+        }
+        Unfold(show) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // As sent for an app with the default style; the app's own style and
+                // instruction take their places in it, and the language is named when known.
+                val prompt = remember(settings.cleanupInstruction, settings.personalDictionary) {
+                    ChatCleanup.systemPrompt(
+                        WritingStyle.AS_SPOKEN,
+                        null,
+                        settings.cleanupInstruction,
+                        dictionary = settings.personalDictionary,
+                    )
+                }
+                Text(
+                    prompt,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp),
+                    color = AmberPalette.Text,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(AmberShapes.Inner)
+                        .background(AmberPalette.Elevated)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+                Hint(stringResource(R.string.cleanup_prompt_note, ChatCleanup.EXAMPLES.size))
+            }
+        }
+    }
+}
+
+/**
+ * The user's own instructions for every app; the prompt they end up in is shown below.
+ * The fixed rules come first and win over the instructions.
  */
 @Composable
 private fun CleanupInstructionCard(
@@ -109,7 +329,6 @@ private fun CleanupInstructionCard(
     onUpdateSettings: ((AmethystSettings) -> AmethystSettings) -> Unit,
 ) {
     var addition by remember { mutableStateOf(settings.cleanupInstruction.orEmpty()) }
-    var showPrompt by rememberSaveable { mutableStateOf(false) }
 
     fun persist() {
         val typed = addition.trim().ifEmpty { null }
@@ -133,38 +352,6 @@ private fun CleanupInstructionCard(
             colors = fieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(AmberShapes.Inner)
-                .clickable { showPrompt = !showPrompt }
-                .foldState(showPrompt)
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.cleanup_view_prompt), style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text, modifier = Modifier.weight(1f))
-            ExpandChevron(showPrompt)
-        }
-        Unfold(showPrompt) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // As sent for an app with the default style; the app's own style and
-                // instruction take their places in it, and the language is named when known.
-                val prompt = remember(settings.cleanupInstruction) {
-                    ChatCleanup.systemPrompt(WritingStyle.AS_SPOKEN, null, settings.cleanupInstruction)
-                }
-                Text(
-                    prompt,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp),
-                    color = AmberPalette.Text,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(AmberShapes.Inner)
-                        .background(AmberPalette.Elevated)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-                Hint(stringResource(R.string.cleanup_prompt_note, ChatCleanup.EXAMPLES.size))
-            }
-        }
     }
 
     // Saved a moment after typing stops, and when the page goes, as an app's instruction is.

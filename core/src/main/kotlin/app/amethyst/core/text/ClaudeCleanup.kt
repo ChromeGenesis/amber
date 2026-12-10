@@ -51,6 +51,7 @@ class ClaudeCleanup(
         instruction: String?,
         generalInstruction: String?,
         language: String?,
+        dictionary: List<DictionaryEntry>,
         onProgress: ((Float) -> Unit)?,
     ): Result<Cleaned> {
         if (text.isBlank()) return Result.success(Cleaned(text, 0, TrustLevel.ON_DEVICE))
@@ -58,7 +59,7 @@ class ClaudeCleanup(
         val key = apiKeyProvider()?.takeIf { it.isNotBlank() }
             ?: return Result.failure(SttFailure(Problem.NoApiKey(service), "no key for this address"))
         val startedAt = clock()
-        val body = request(text, style, instruction, generalInstruction, language)
+        val body = request(text, style, instruction, generalInstruction, language, dictionary)
         val request = HttpRequest(
             method = "POST",
             url = messagesUrl(baseUrl),
@@ -93,12 +94,13 @@ class ClaudeCleanup(
         instruction: String?,
         generalInstruction: String?,
         language: String?,
+        dictionary: List<DictionaryEntry> = emptyList(),
     ): JsonObject = buildJsonObject {
         put("model", model)
         // As long as the dictation and a little more; with thinking left on, room for it too,
         // or a short dictation comes back cut off.
         put("max_tokens", text.length / 2 + 256 + if (thinkingOff == null) THINKING_HEADROOM else 0)
-        put("system", ChatCleanup.systemPrompt(style, instruction, generalInstruction, language))
+        put("system", ChatCleanup.systemPrompt(style, instruction, generalInstruction, language, dictionary))
         thinkingOff?.let { type -> put("thinking", buildJsonObject { put("type", type) }) }
         put(
             "messages",

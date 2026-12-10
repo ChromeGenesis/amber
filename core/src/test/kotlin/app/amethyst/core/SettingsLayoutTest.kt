@@ -126,8 +126,8 @@ class SettingsLayoutTest {
     }
 
     @Test
-    fun `the cleanup's own addition and system prompt are advanced`() {
-        assertFalse(SettingsLayout.shows(SettingsItem.CLEANUP_INSTRUCTION, advanced = false))
+    fun `the dictionary and the cleanup instructions are for everyone`() {
+        assertTrue(SettingsLayout.shows(SettingsItem.CLEANUP_INSTRUCTION, advanced = false))
         assertTrue(SettingsLayout.shows(SettingsItem.CLEANUP_INSTRUCTION, advanced = true))
         assertTrue(SettingsLayout.groups(advanced = true, voiceCommands = true).none { SettingsItem.CLEANUP_INSTRUCTION in it.items })
     }

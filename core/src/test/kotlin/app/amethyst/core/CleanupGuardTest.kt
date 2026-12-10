@@ -35,6 +35,26 @@ class CleanupGuardTest {
     }
 
     @Test
+    fun `a repeated sentence carries its negation once`() {
+        val spoken = "ich kann das nicht machen, ich kann das nicht machen"
+        assertEquals(Verdict.OK, verdict(spoken, "Ich kann das nicht machen."))
+        // Keeping the repetition is no addition either.
+        assertEquals(Verdict.OK, verdict(spoken, "Ich kann das nicht machen. Ich kann das nicht machen."))
+        assertEquals("ich komme nicht", CleanupGuard.withoutRepeats("ich komme nicht, ich komme nicht"))
+        assertEquals("wir gehen nach hause", CleanupGuard.withoutRepeats("wir gehen nach hause wir gehen nach hause wir gehen nach hause"))
+        // Two different negations in a row are no repetition.
+        assertEquals(Verdict.NEGATION_DROPPED, verdict("ich kann das nicht und das auch nicht", "Ich kann das nicht."))
+    }
+
+    @Test
+    fun `a repeated passage may shrink by its repeat`() {
+        val spoken = "der termin ist am montag um zehn uhr " +
+            "der termin ist am montag um zehn uhr " +
+            "der termin ist am montag um zehn uhr"
+        assertEquals(Verdict.OK, verdict(spoken, "Der Termin ist am Montag um zehn Uhr."))
+    }
+
+    @Test
     fun `five minutes of german, tidied, pass`() {
         val (spoken, tidied) = LongDictation.german()
         assertTrue(spoken.length in 4_500..6_500, "${spoken.length} characters")

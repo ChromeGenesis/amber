@@ -4,14 +4,16 @@
     <string name="cleanup_who_subtitle">A chat model tidies the text before it is typed.</string>
     <string name="cleanup_who_more">It fixes punctuation, filler words and mis-hearings, and writes in each app\'s style. If the cleanup fails or changes too much, the dictation goes in as recognized.</string>
     <string name="cleanup_off_note">Text goes in as recognized</string>
-    <string name="cleanup_addition">Your addition</string>
-    <string name="cleanup_addition_subtitle">For every app, before an app\'s own instruction.</string>
-    <string name="cleanup_addition_more">Tone and form only, e.g. \"write numbers as digits\". The fixed rules come first: the cleanup never translates, answers, or changes what you said, whatever this says.</string>
-    <string name="cleanup_addition_label">Own addition (optional)</string>
+    <string name="cleanup_addition">Your instructions</string>
+    <string name="cleanup_addition_subtitle">For every app, before an app\'s own instruction; names and terms belong in the dictionary.</string>
+    <string name="cleanup_addition_more">Tone and form, e.g. \"write numbers as digits\". The fixed rules come first: the cleanup never translates, answers, or adds what you did not say, whatever this says. Your dictionary names the terms; this is for the rest.</string>
+    <string name="cleanup_addition_label">Instructions for every app (optional)</string>
     <string name="cleanup_addition_placeholder">e.g. write numbers as digits</string>
     <string name="char_count">%1$d / %2$d</string>
+    <string name="cleanup_prompt_title">System prompt</string>
+    <string name="cleanup_prompt_subtitle">What the cleanup model gets, word for word.</string>
     <string name="cleanup_view_prompt">View system prompt</string>
-    <string name="cleanup_prompt_note">Shown for the As spoken style. Each app\'s style and own instruction take their place at the end, the dictation\'s language is named when it is known, and %1$d worked examples follow before the dictation. The prompt is sent in English.</string>
+    <string name="cleanup_prompt_note">Shown for the As spoken style. The fixed rules are built in; your dictionary and instructions are added to them. Each app\'s style and own instruction take their place, the dictation\'s language is named when it is known, and %1$d worked examples follow before the dictation. The prompt is sent in English.</string>
     <string name="cleanup_set_up_first">Set up first</string>
     <string name="cleanup_no_model">%1$s offers no cleanup model right now.</string>
     <string name="cleanup_leaves_phone">The recognized text leaves the phone for the cleanup - your recording does not. Dictations are labelled with where the text went.</string>
@@ -111,4 +113,21 @@
         <item quantity="one">%d dictation</item>
         <item quantity="other">%d dictations</item>
     </plurals>
+    <string name="dictionary_title">Personal dictionary</string>
+    <string name="dictionary_subtitle">Names and terms the cleanup should spell your way.</string>
+    <string name="dictionary_more">A word or term teaches the recognizer and the cleanup the spelling you want. Add what the recognizer writes instead, separated by commas, and the cleanup can pick the right one from context; switch on \"Replace every time\" only for a wrong spelling you have actually seen, because a replacement does not look at the sentence. Keep the list short: a few names that keep coming out wrong beat a list of every word you might say.</string>
+    <string name="dictionary_empty">No words yet.</string>
+    <string name="dictionary_add">Add word</string>
+    <string name="dictionary_edit">Edit word</string>
+    <string name="dictionary_term">Word or term</string>
+    <string name="dictionary_term_placeholder">e.g. Trademum Insight</string>
+    <string name="dictionary_heard">Also written as (optional)</string>
+    <string name="dictionary_heard_placeholder">e.g. Threadmom, statement inside</string>
+    <string name="dictionary_heard_note">Separate several with commas.</string>
+    <string name="dictionary_correct">Replace every time</string>
+    <string name="dictionary_correct_note">Only for a wrong spelling you have really seen; it is replaced without looking at the sentence.</string>
+    <string name="dictionary_duplicate">This word is already in the dictionary.</string>
+    <string name="dictionary_full">The dictionary holds %1$d words.</string>
+    <string name="dictionary_fixes">fixes %1$s</string>
+    <string name="dictionary_hears">also heard as %1$s</string>
 </resources>

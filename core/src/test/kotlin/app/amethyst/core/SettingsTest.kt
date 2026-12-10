@@ -22,6 +22,8 @@ import app.amethyst.core.settings.SettingsCodec
 import app.amethyst.core.settings.StoredCatalog
 import app.amethyst.core.settings.UpdateSettings
 import app.amethyst.core.text.ChatCleanup
+import app.amethyst.core.text.PersonalDefaults
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -184,6 +186,25 @@ class SettingsTest {
         val migrated = SettingsCodec.decode(old, TEST_PHONE)
         assertEquals(0.43f, migrated.bubble.edgeY)
         assertEquals(false, SettingsCodec.encode(migrated).contains("aboveKeyboardDp"))
+    }
+
+    @Test
+    fun `pausing other audio while listening is on by default, and off survives a save`() {
+        assertTrue(AmethystSettings.defaults(TEST_PHONE).capture.pauseOtherAudio)
+        val off = AmethystSettings.defaults(TEST_PHONE).let { it.copy(capture = it.capture.copy(pauseOtherAudio = false)) }
+        assertFalse(SettingsCodec.decode(SettingsCodec.encode(off), TEST_PHONE).capture.pauseOtherAudio)
+    }
+
+    @Test
+    fun `schema 15 moves the old glossary prose out of the addition`() {
+        val old = PersonalDefaults.LEGACY_CLEANUP_INSTRUCTIONS.first()
+        val raw = """{"activeEngineId":"android-on-device","engines":[],"cleanupInstruction":${Json.encodeToString(old)},"schemaVersion":14}"""
+        val migrated = SettingsCodec.decode(raw, TEST_PHONE)
+        assertNull(migrated.cleanupInstruction)
+        assertEquals(PersonalDefaults.DICTIONARY.size, migrated.personalDictionary.size)
+        // A text the user edited stays as it is.
+        val edited = """{"activeEngineId":"android-on-device","engines":[],"cleanupInstruction":"Schreib Zahlen als Ziffern.","schemaVersion":14}"""
+        assertEquals("Schreib Zahlen als Ziffern.", SettingsCodec.decode(edited, TEST_PHONE).cleanupInstruction)
     }
 
     @Test

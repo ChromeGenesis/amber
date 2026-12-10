@@ -10,6 +10,7 @@ import app.amethyst.core.engine.EnginePreset
 import app.amethyst.core.engine.EnginePresets
 import app.amethyst.core.engine.OpenAiCompatibleEngine
 import app.amethyst.core.text.ChatCleanup
+import app.amethyst.core.text.DictionaryEntry
 import app.amethyst.core.text.NormalizeOptions
 import app.amethyst.core.text.SpliceOptions
 import kotlinx.serialization.Serializable
@@ -108,6 +109,13 @@ data class CaptureSettings(
      */
     @Deprecated("Since schema 7: AmethystSettings.fallback. Read only to migrate.")
     val localFallback: Boolean = true,
+    /**
+     * Pause music and podcasts while Amber listens, and let them resume as soon as listening
+     * ends - on the stop tap, not after transcription. The request is Android's transient
+     * exclusive one, for speech recognition; a player that ignores focus keeps playing. See
+     * [app.amethyst.audio.DictationAudioFocus].
+     */
+    val pauseOtherAudio: Boolean = true,
 ) {
     /**
      * [preRollMs] doubles as the calibration window: inside it the policy only learns the
@@ -261,6 +269,12 @@ data class AmethystSettings(
      * [app.amethyst.core.text.ChatCleanup.systemPrompt]. Absent in older settings: none.
      */
     val cleanupInstruction: String? = app.amethyst.core.text.PersonalDefaults.CLEANUP_INSTRUCTION,
+    /**
+     * The names and terms of the user's personal dictionary: a recognition hint, a list of
+     * spellings for the cleanup, and - for a [DictionaryEntry.correct] entry - exact
+     * replacements after it. See [app.amethyst.core.text.PersonalDictionary].
+     */
+    val personalDictionary: List<DictionaryEntry> = app.amethyst.core.text.PersonalDefaults.DICTIONARY,
     /** Who takes a recording the engine's server could not; see [app.amethyst.core.engine.Fallback]. */
     val fallback: FallbackSettings = FallbackSettings(),
     /** Whether the introduction ran; a fresh install starts without, see [SettingsCodec.migrate]. */
@@ -335,7 +349,7 @@ data class AmethystSettings(
          * Nor did light and dark ([UiSettings.theme]): absent, it follows the phone.
          * See [SettingsCodec.migrate].
          */
-        const val SCHEMA_VERSION = 14
+        const val SCHEMA_VERSION = 15
 
         /**
          * What the version 1 migration gives Whisper engines that version 1 had forced to
@@ -411,13 +425,23 @@ object SettingsCodec {
             activeEngineId = active,
             capture = if (settings.schemaVersion < 13) migrateCapture(settings.capture) else settings.capture,
             cleanup = cleanup,
+            // Version 15: the project glossary moved from the old prose addition into the
+            // personal dictionary. Clearing the exact old default is safe; an edited text stays.
+            cleanupInstruction = if (
+                settings.schemaVersion < 15 &&
+                settings.cleanupInstruction in app.amethyst.core.text.PersonalDefaults.LEGACY_CLEANUP_INSTRUCTIONS
+            ) {
+                null
+            } else {
+                settings.cleanupInstruction
+            },
             fallback = fallback,
             // Version 8: whoever had settings before the introduction existed has set Amber up.
             onboardingDone = settings.onboardingDone || settings.schemaVersion < 8,
             profiles = if (settings.schemaVersion < 9) settings.profiles.map(::migrateProfile) else settings.profiles,
             bubble = settings.bubble
                 .let { if (settings.schemaVersion < 11) migrateBubble(it) else it }
-                .let(::migrateBubblePlace),
+                .let { if (settings.schemaVersion < 14) migrateBubblePlace(it) else it },
             engines = kept.map { engine ->
                 when {
                     engine.kind == EngineKind.WHISPER_CPP && engine.languageTag == "de-DE" ->

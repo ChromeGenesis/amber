@@ -30,8 +30,8 @@ enum class SettingsItem(val simple: Boolean, val group: SettingsGroupKind?) {
     LICENSES(simple = true, SettingsGroupKind.AMBER),
     INTRODUCTION(simple = true, SettingsGroupKind.AMBER),
 
-    /** On the Cleanup page: the own addition for every app and the system prompt to read. */
-    CLEANUP_INSTRUCTION(simple = false, group = null),
+    /** On the Cleanup page: the personal dictionary, the own instructions for every app and the system prompt to read. */
+    CLEANUP_INSTRUCTION(simple = true, group = null),
 
     /** On an app's page: the speech recognition of its own (roadmap: per-app recognition is advanced). */
     APP_RECOGNITION(simple = false, group = null),

@@ -1,0 +1,164 @@
+package app.amethyst.core.text
+
+import kotlinx.serialization.Serializable
+
+/**
+ * One word of the user's own dictionary.
+ *
+ * [term] is the spelling the user wants ("Trademum Insight"); it is the one shown in the
+ * cleanup prompt and, when a wrong spelling is known, the one a correction produces.
+ * [heard] holds spellings the recognizer writes instead ("Threadmom"). [correct] decides what
+ * they mean: false - a hint the model may use from context, safe for a form that is also an
+ * ordinary phrase; true - an exact replacement, always, only for a spelling the user has
+ * really seen wrong.
+ */
+@Serializable
+data class DictionaryEntry(
+    val term: String = "",
+    val heard: List<String> = emptyList(),
+    val correct: Boolean = false,
+)
+
+/**
+ * The personal dictionary: the names and terms a recognizer cannot know, and the wrong
+ * spellings the user has actually seen. It does three jobs, in this order:
+ *
+ * 1. [hint] goes to the speech engine as its biasing prompt, so the term is more likely to be
+ *    recognized in the first place - a nudge, not a guarantee.
+ * 2. [promptBlock] tells the cleanup model which spellings belong to the user, so it can pick
+ *    a close-sounding term from context.
+ * 3. [apply] replaces a known wrong spelling exactly, after the cleanup, so a correction that
+ *    must hold always holds.
+ *
+ * The three are deliberately separate. A term is safe on every dictation; a replacement fires
+ * without context and must therefore only name a spelling the user has really seen wrong. A
+ * short list is better than a long one: it costs prompt space and adds ways to be wrong.
+ */
+object PersonalDictionary {
+
+    /** More than this is a list to review, not a dictionary a dictation should carry. */
+    const val MAX_ENTRIES = 200
+
+    /** The longest a term or a heard form may be, as the dictionary UIs of other apps limit it. */
+    const val MAX_CHARS = 60
+
+    /** Whisper's prompt holds about 224 tokens; a term list has to stay well inside it. */
+    const val HINT_CHARS = 300
+
+    /** The cleanup prompt can take more than the recognizer, but not a page. */
+    const val PROMPT_CHARS = 2_000
+
+    /** The terms of [entries], comma-separated, for a recognition prompt; null when none. */
+    fun hint(entries: List<DictionaryEntry>): String? {
+        val terms = entries.asSequence()
+            .map { it.term.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .toList()
+        if (terms.isEmpty()) return null
+        val text = StringBuilder()
+        for (term in terms) {
+            val piece = if (text.isEmpty()) term else ", $term"
+            if (text.length + piece.length > HINT_CHARS) break
+            text.append(piece)
+        }
+        return text.toString().takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * The dictionary as a line of the cleanup prompt: the terms to spell exactly, with the
+     * wrong forms the recognizer has produced, so the model can recognize a close-sounding
+     * variant the exact replacement would miss. Null when there is nothing to say.
+     */
+    fun promptBlock(entries: List<DictionaryEntry>): String? {
+        val rows = entries.asSequence()
+            .mapNotNull { entry ->
+                val term = entry.term.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val heard = heardForms(entry)
+                term to heard
+            }
+            .distinctBy { it.first.lowercase() }
+            .toList()
+        if (rows.isEmpty()) return null
+        val text = StringBuilder(
+            "Terms: spell these exactly when the dictation is about them; when a close-sounding " +
+                "word plainly means one, correct it to that term.",
+        )
+        for ((term, heard) in rows) {
+            val piece = if (heard.isEmpty()) {
+                " $term"
+            } else {
+                " $term (the recognizer sometimes writes ${heard.joinToString(", ") { "\"$it\"" }})"
+            }
+            if (text.length + piece.length > PROMPT_CHARS) break
+            text.append(piece)
+        }
+        return text.append('.').toString()
+    }
+
+    /**
+     * [text] with every known wrong spelling replaced by its term. Whole words, any
+     * capitalization, the term's own spelling kept; longer forms first, so "thread mom" wins
+     * over "thread"; one pass, so a replacement is never matched again (no chains).
+     */
+    fun apply(text: String, entries: List<DictionaryEntry>): String {
+        val rules = entries.asSequence()
+            .filter { it.correct }
+            .flatMap { entry ->
+                val term = entry.term.trim()
+                if (term.isEmpty()) emptySequence()
+                else heardForms(entry).asSequence().map { it to term }
+            }
+            .filter { (heard, term) -> !heard.equals(term, ignoreCase = true) }
+            .sortedByDescending { (heard, _) -> heard.length }
+            .toList()
+        if (rules.isEmpty()) return text
+        val pattern = rules.joinToString("|") { (heard, _) -> phrase(heard) }
+        val regex = Regex(pattern, RegexOption.IGNORE_CASE)
+        return regex.replace(text) { match ->
+            // The alternatives are the exact forms, so this finds the one that matched.
+            rules.first { (heard, _) -> heard.equals(match.value, ignoreCase = true) }.second
+        }
+    }
+
+    /**
+     * The entries as they should be stored: trimmed, empty ones dropped, terms and heard forms
+     * bounded to [MAX_CHARS], repeats and a heard form equal to its term removed, and at most
+     * [MAX_ENTRIES] entries. Two entries with the same term are merged, the later heard forms
+     * added once.
+     */
+    fun sanitized(entries: List<DictionaryEntry>): List<DictionaryEntry> {
+        val merged = LinkedHashMap<String, DictionaryEntry>()
+        for (entry in entries.asSequence().take(MAX_ENTRIES)) {
+            val term = entry.term.trim().take(MAX_CHARS).takeIf { it.isNotEmpty() } ?: continue
+            val key = term.lowercase()
+            val heard = heardForms(entry)
+            val old = merged[key]
+            merged[key] = DictionaryEntry(
+                term = old?.term ?: term,
+                heard = (old?.heard.orEmpty() + heard).distinctBy { it.lowercase() },
+                correct = old?.correct == true || entry.correct,
+            )
+        }
+        return merged.values.toList()
+    }
+
+    /** [term] already taken by another entry (case-insensitive), for the editor's check. */
+    fun taken(entries: List<DictionaryEntry>, term: String, editing: Int?): Boolean {
+        val wanted = term.trim().lowercase()
+        if (wanted.isEmpty()) return false
+        return entries.withIndex().any { (index, entry) ->
+            index != editing && entry.term.trim().lowercase() == wanted
+        }
+    }
+
+    private fun heardForms(entry: DictionaryEntry): List<String> = entry.heard.asSequence()
+        .map { it.trim().take(MAX_CHARS) }
+        .filter { it.isNotEmpty() && !it.equals(entry.term.trim(), ignoreCase = true) }
+        .distinctBy { it.lowercase() }
+        .toList()
+
+    /** A whole phrase, not a piece of a longer word; "don" does not touch "don't". */
+    private fun phrase(text: String): String =
+        "(?<![\\p{L}\\p{N}'’])" + Regex.escape(text) + "(?![\\p{L}\\p{N}'’])"
+}

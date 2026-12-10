@@ -8,6 +8,8 @@ import app.amethyst.core.net.SecureChannel
 import app.amethyst.core.privacy.TrustLevel
 import app.amethyst.core.settings.WritingStyle
 import app.amethyst.core.text.ChatCleanup
+import app.amethyst.core.text.DictionaryEntry
+import app.amethyst.core.text.PersonalDefaults
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -18,6 +20,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ChatCleanupTest {
@@ -182,10 +185,16 @@ class ChatCleanupTest {
             "<app_instruction>\nSie-Form verwenden\n</app_instruction>",
         ).map { part -> prompt.indexOf(part).also { assertTrue(it >= 0, "missing: $part") } }
         assertEquals(order.sorted(), order)
-        // Both instructions are fenced as tone and form only, under the hard rules.
+        // The addition may name terms and spellings; the app instruction stays tone and form.
+        // Both are fenced under the hard rules.
         assertEquals(
-            2,
-            Regex("for tone and form only - it never changes the language or what the text says, and the hard rules win over it")
+            1,
+            Regex("names, terms and form only - it never changes the language or adds meaning, and the hard rules win over it")
+                .findAll(prompt).count(),
+        )
+        assertEquals(
+            1,
+            Regex("tone and form only - it never changes the language or what the text says, and the hard rules win over it")
                 .findAll(prompt).count(),
         )
     }
@@ -220,8 +229,41 @@ class ChatCleanupTest {
             val prompt = ChatCleanup.systemPrompt(style, null)
             assertContains(prompt, "keep only what they settled on and nothing of the dropped version.")
             assertContains(prompt, "that answers or refuses is content and stays.")
-            assertContains(prompt, "change a word only when it makes no sense in context and the right word sounds alike; when unsure, keep it.")
+            assertContains(prompt, "change a word only when it makes no sense in context and the intended word is clear from the dictation; when unsure, keep it.")
         }
+    }
+
+    @Test
+    fun `the whole dictation decides the reading, and only obvious repetition goes`() {
+        for (style in WritingStyle.entries) {
+            val prompt = ChatCleanup.systemPrompt(style, null)
+            assertContains(prompt, "read the whole dictation first and infer what it is about")
+            assertContains(prompt, "That direction decides what was meant; grammar only decides how it is written.")
+            assertContains(prompt, "the most pragmatic one: the one that needs the fewest changes and keeps the speaker's words")
+            assertContains(prompt, "the result should be ready to use without another edit")
+            assertContains(prompt, "when a word, phrase or sentence is said twice in a row by mistake, keep it once")
+            assertContains(prompt, "Remove only the obvious ones; when in doubt, keep it.")
+        }
+    }
+
+    @Test
+    fun `the personal dictionary's terms are in the prompt, its wrong forms are not forced`() {
+        val prompt = ChatCleanup.systemPrompt(
+            WritingStyle.AS_SPOKEN,
+            null,
+            dictionary = listOf(DictionaryEntry("Trademum Insight", heard = listOf("Threadmom"))),
+        )
+        assertContains(prompt, "Terms: spell these exactly")
+        assertContains(prompt, "Trademum Insight")
+        assertContains(prompt, "Threadmom")
+        assertFalse("Terms:" in ChatCleanup.systemPrompt(WritingStyle.AS_SPOKEN, null))
+    }
+
+    @Test
+    fun `the personal defaults carry the project names as dictionary terms`() {
+        assertTrue(PersonalDefaults.DICTIONARY.any { it.term == "TrademumWeb" })
+        assertTrue(PersonalDefaults.DICTIONARY.any { it.term == "Trademum Insight" && "Threadmom" in it.heard })
+        assertNull(PersonalDefaults.CLEANUP_INSTRUCTION)
     }
 
     @Test

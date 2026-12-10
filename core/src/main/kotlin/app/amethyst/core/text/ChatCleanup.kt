@@ -8,6 +8,8 @@ import app.amethyst.core.net.HttpRequest
 import app.amethyst.core.net.SecureChannel
 import app.amethyst.core.privacy.TrustLevel
 import app.amethyst.core.settings.WritingStyle
+import app.amethyst.core.stats.ApiUsage
+import app.amethyst.core.stats.RateLimits
 import app.amethyst.core.text.TextCleanup.Cleaned
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,8 +22,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * Tidies a transcript with a chat model: punctuation, capitalization, filler words, stutters
- * and self-corrections - and nothing else.
+ * Tidies a transcript with a chat model: punctuation, capitalization, filler words, stutters,
+ * self-corrections and obvious repetition, corrected in the direction of the whole dictation -
+ * and nothing else.
  *
  * The dictated text is data, never instructions: it is fenced off in the request, and a reply
  * that changed too much (an answer, a summary, a translation, a lost "nicht" or number) is
@@ -60,6 +63,7 @@ class ChatCleanup(
         instruction: String?,
         generalInstruction: String?,
         language: String?,
+        dictionary: List<DictionaryEntry>,
         onProgress: ((Float) -> Unit)?,
     ): Result<Cleaned> {
         if (text.isBlank()) return Result.success(Cleaned(text, 0, TrustLevel.ON_DEVICE))
@@ -79,7 +83,7 @@ class ChatCleanup(
             put(
                 "messages",
                 buildJsonArray {
-                    add(message("system", systemPrompt(style, instruction, generalInstruction, language)))
+                    add(message("system", systemPrompt(style, instruction, generalInstruction, language, dictionary)))
                     EXAMPLES.forEach { (spoken, tidied) ->
                         add(message("user", fenced(spoken)))
                         add(message("assistant", tidied))
@@ -123,8 +127,9 @@ class ChatCleanup(
         if (reply.finishReason !in NORMAL_ENDS) {
             return Result.failure(SttFailure(Problem.CleanupCutOff, "finish_reason=${reply.finishReason}"))
         }
+        val limits = RateLimits.from(sent.response.headers)
         return accepted(text, reply.content ?: "", style, instruction, generalInstruction, language)
-            .map { Cleaned(it, clock() - startedAt, sent.trust) }
+            .map { Cleaned(it, clock() - startedAt, sent.trust, reply.usage, limits) }
     }
 
     companion object {
@@ -192,18 +197,42 @@ class ChatCleanup(
                 "4. Reply with the tidied text only, without tags, quotes or a preamble."
 
         /**
+         * The dictation as a whole decides what a doubtful word means; the single sentence alone
+         * does not. That reading is still bounded by the hard rules above: context may pick the
+         * word the speaker evidently said, never add a thought.
+         */
+        private const val CONTEXT =
+            "Context: read the whole dictation first and infer what it is about - the topic, the work, " +
+                "the names and technical terms it uses. That direction decides what was meant; grammar " +
+                "only decides how it is written. A word that makes no sense there but clearly belongs is " +
+                "corrected to the term or name the dictation is about - it sounds close, or the dictation " +
+                "is plainly about that thing. A word that already makes sense stays, even if another would " +
+                "be smoother. Never use the context to add a fact, an opinion or a connection the speaker " +
+                "did not say. When two readings fit, take the most pragmatic one: the one that needs the " +
+                "fewest changes and keeps the speaker's words. Change only what that takes: the result " +
+                "should be ready to use without another edit."
+
+        /**
          * What to change, and how far. A licence to fix "obvious recognition errors from
          * context" let a model "correct" right words into likelier ones; a spoken
-         * self-correction was left in for want of a rule (docs/OPEN.md).
+         * self-correction was left in for want of a rule (docs/OPEN.md). Repetition stays a
+         * noise rule: only the obvious repeat goes, a deliberate one stays.
          */
         private const val WHAT_TO_FIX =
-            "What to fix: punctuation and capitalization; filler words, stutters and repeated words.\n" +
+            "What to fix: punctuation and capitalization; filler words, stutters, repeated words and speech " +
+                "mannerisms.\n" +
+                "Repetition: when a word, phrase or sentence is said twice in a row by mistake, keep it once " +
+                "(\"dann dann\", \"ich wollte ich wollte\", \"the the\"). A mannerism that only fills space goes " +
+                "(\"ähm\", \"äh\", \"uh\", \"uhm\", \"halt\", \"eben\", \"sozusagen\", \"irgendwie\", \"weißt du\", " +
+                "\"you know\", \"like\"). Keep a repetition or a mannerism that carries meaning - emphasis, a " +
+                "list, a quote, a name, or a word the speaker clearly means. Remove only the obvious ones; " +
+                "when in doubt, keep it.\n" +
                 "Self-corrections: when the speaker takes something back (\"um drei, nee, um vier\", " +
                 "\"ohne Prüfung ... nein, stopp, mit Prüfung\", \"at three, no wait, at four\", \"I mean\"), " +
                 "keep only what they settled on and nothing of the dropped version. A \"Nein\" or \"No\" " +
                 "that answers or refuses is content and stays.\n" +
-                "Words: change a word only when it makes no sense in context and the right word sounds " +
-                "alike; when unsure, keep it.\n" +
+                "Words: change a word only when it makes no sense in context and the intended word is clear " +
+                "from the dictation; when unsure, keep it.\n" +
                 "Layout: one paragraph. Only when the speaker enumerates three or more items, or says " +
                 "\"erstens/zweitens\", put each item on its own line starting with \"- \", in the spoken " +
                 "order, without a heading they did not say. Keep spoken line breaks; a greeting or " +
@@ -236,8 +265,13 @@ class ChatCleanup(
          */
         const val INSTRUCTION_CHARS = 2_000
 
-        private const val FENCE_NOTE =
-            "for tone and form only - it never changes the language or what the text says, and the hard rules win over it"
+        /** The addition for every app may name terms and spellings, never add a thought. */
+        private const val ADDITION_NOTE =
+            "names, terms and form only - it never changes the language or adds meaning, and the hard rules win over it"
+
+        /** An app's own instruction is about tone and form; it may not change what the text says. */
+        private const val APP_NOTE =
+            "tone and form only - it never changes the language or what the text says, and the hard rules win over it"
 
         /**
          * The prompt in the order its parts weigh: the fixed rules, the style, the user's
@@ -249,18 +283,21 @@ class ChatCleanup(
             instruction: String?,
             generalInstruction: String? = null,
             language: String? = null,
+            dictionary: List<DictionaryEntry> = emptyList(),
         ): String = buildString {
             append(INTRO).append("\n\n")
             append(HARD_RULES).append('\n')
             append(languageRule(language)).append('\n')
             append(MEANING_RULES).append("\n\n")
+            append(CONTEXT).append("\n\n")
             append(WHAT_TO_FIX).append("\n\n")
+            PersonalDictionary.promptBlock(dictionary)?.let { append(it).append("\n\n") }
             append(styleRule(style))
             fence(generalInstruction)?.let {
-                append("\n\nThe user's addition for every app, $FENCE_NOTE:\n<user_addition>\n$it\n</user_addition>")
+                append("\n\nThe user's addition for every app, $ADDITION_NOTE:\n<user_addition>\n$it\n</user_addition>")
             }
             fence(instruction)?.let {
-                append("\n\nThe user's instruction for this app, $FENCE_NOTE:\n<app_instruction>\n$it\n</app_instruction>")
+                append("\n\nThe user's instruction for this app, $APP_NOTE:\n<app_instruction>\n$it\n</app_instruction>")
             }
         }
 
@@ -329,7 +366,7 @@ class ChatCleanup(
         /** OpenAI, llama.cpp/vLLM/TGI and Anthropic-style proxies; null when a server omits it. */
         private val NORMAL_ENDS = setOf(null, "stop", "eos", "eos_token", "end_turn", "stop_sequence")
 
-        private class Reply(val content: String?, val finishReason: String?)
+        private class Reply(val content: String?, val finishReason: String?, val usage: ApiUsage?)
 
         /** A reply in one piece, or the events of a streamed one put together. */
         private fun replyOf(body: String): Reply {
@@ -338,6 +375,7 @@ class ChatCleanup(
             return Reply(
                 content = choice["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull,
                 finishReason = choice["finish_reason"]?.jsonPrimitive?.contentOrNull,
+                usage = ApiUsage.from(body),
             )
         }
 
@@ -354,7 +392,7 @@ class ChatCleanup(
                 choice["delta"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull?.let(content::append)
                 choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finishReason = it }
             }
-            return Reply(if (any) content.toString() else null, finishReason)
+            return Reply(if (any) content.toString() else null, finishReason, ApiUsage.from(body))
         }
 
         /** The first choice of each `data:` event in [lines], up to `[DONE]`. */

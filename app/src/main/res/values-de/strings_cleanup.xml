@@ -4,14 +4,16 @@
     <string name="cleanup_who_subtitle">Ein Chat-Modell bereinigt den Text, bevor er getippt wird.</string>
     <string name="cleanup_who_more">Es korrigiert Satzzeichen, Füllwörter und Verhörer und schreibt im Stil jeder App. Wenn die Bereinigung fehlschlägt oder zu viel ändert, geht das Diktat so hinein, wie es erkannt wurde.</string>
     <string name="cleanup_off_note">Der Text geht so hinein, wie er erkannt wurde</string>
-    <string name="cleanup_addition">Dein Zusatz</string>
-    <string name="cleanup_addition_subtitle">Für jede App, vor der eigenen Anweisung einer App.</string>
-    <string name="cleanup_addition_more">Nur Ton und Form, z. B. „schreibe Zahlen als Ziffern“. Die festen Regeln gehen vor: Die Bereinigung übersetzt nie, antwortet nie und ändert nie, was du gesagt hast, egal was hier steht.</string>
-    <string name="cleanup_addition_label">Eigener Zusatz (optional)</string>
+    <string name="cleanup_addition">Deine Anweisungen</string>
+    <string name="cleanup_addition_subtitle">Für jede App, vor der eigenen Anweisung einer App; Namen und Begriffe gehören ins Wörterbuch.</string>
+    <string name="cleanup_addition_more">Ton und Form, z. B. „schreibe Zahlen als Ziffern“. Die festen Regeln gehen vor: Die Bereinigung übersetzt nie, antwortet nie und fügt nie hinzu, was du nicht gesagt hast, egal was hier steht. Dein Wörterbuch nennt die Begriffe; hier kommt der Rest.</string>
+    <string name="cleanup_addition_label">Anweisungen für jede App (optional)</string>
     <string name="cleanup_addition_placeholder">z. B. schreibe Zahlen als Ziffern</string>
     <string name="char_count">%1$d / %2$d</string>
+    <string name="cleanup_prompt_title">Systemprompt</string>
+    <string name="cleanup_prompt_subtitle">Was das Modell für die Bereinigung Wort für Wort bekommt.</string>
     <string name="cleanup_view_prompt">Systemprompt ansehen</string>
-    <string name="cleanup_prompt_note">Gezeigt für den Stil „Wie gesprochen“. Stil und eigene Anweisung jeder App stehen am Ende, die Sprache des Diktats wird genannt, wenn sie bekannt ist, und %1$d ausgearbeitete Beispiele folgen vor dem Diktat. Der Prompt geht auf Englisch hinaus.</string>
+    <string name="cleanup_prompt_note">Gezeigt für den Stil „Wie gesprochen“. Die festen Regeln sind eingebaut; dein Wörterbuch und deine Anweisungen kommen dazu. Stil und eigene Anweisung jeder App stehen darin, die Sprache des Diktats wird genannt, wenn sie bekannt ist, und %1$d ausgearbeitete Beispiele folgen vor dem Diktat. Der Prompt geht auf Englisch hinaus.</string>
     <string name="cleanup_set_up_first">Erst einrichten</string>
     <string name="cleanup_no_model">%1$s bietet gerade kein Modell für die Bereinigung an.</string>
     <string name="cleanup_leaves_phone">Der erkannte Text verlässt für die Bereinigung das Handy - deine Aufnahme nicht. Diktate werden damit gekennzeichnet, wohin der Text ging.</string>
@@ -111,4 +113,21 @@
         <item quantity="one">%d Diktat</item>
         <item quantity="other">%d Diktate</item>
     </plurals>
+    <string name="dictionary_title">Persönliches Wörterbuch</string>
+    <string name="dictionary_subtitle">Namen und Begriffe, die die Bereinigung so schreiben soll.</string>
+    <string name="dictionary_more">Ein Wort oder Begriff zeigt der Spracherkennung und der Bereinigung die Schreibweise, die du willst. Trage ein, was die Erkennung stattdessen schreibt, getrennt durch Kommas - die Bereinigung kann das Richtige aus dem Zusammenhang wählen. Schalte „Immer ersetzen“ nur für eine falsche Schreibweise ein, die du wirklich gesehen hast, denn eine Ersetzung liest den Satz nicht. Halte die Liste kurz: ein paar Namen, die immer wieder falsch ankommen, sind besser als jedes Wort, das du sagen könntest.</string>
+    <string name="dictionary_empty">Noch keine Wörter.</string>
+    <string name="dictionary_add">Wort hinzufügen</string>
+    <string name="dictionary_edit">Wort bearbeiten</string>
+    <string name="dictionary_term">Wort oder Begriff</string>
+    <string name="dictionary_term_placeholder">z. B. Trademum Insight</string>
+    <string name="dictionary_heard">Auch geschrieben als (optional)</string>
+    <string name="dictionary_heard_placeholder">z. B. Threadmom, statement inside</string>
+    <string name="dictionary_heard_note">Mehrere mit Komma trennen.</string>
+    <string name="dictionary_correct">Immer ersetzen</string>
+    <string name="dictionary_correct_note">Nur für eine falsche Schreibweise, die du wirklich gesehen hast; sie wird ohne Blick auf den Satz ersetzt.</string>
+    <string name="dictionary_duplicate">Dieses Wort steht schon im Wörterbuch.</string>
+    <string name="dictionary_full">Das Wörterbuch fasst %1$d Wörter.</string>
+    <string name="dictionary_fixes">ersetzt %1$s</string>
+    <string name="dictionary_hears">auch gehört als %1$s</string>
 </resources>

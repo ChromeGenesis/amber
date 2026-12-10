@@ -549,6 +549,7 @@ with the release key, the enclave path solid. Each finding was checked against t
 - [ ] **Cleanup prompt in Amber PC** (follow-up of the plan above): Amber PC keeps its own copy of
       the prompt ("from Amber for Android") and its guard; its dictations stay on the old prompt
       until the same change - hard rules first, the language named, the self-correction rule, the
+      context-first reading, the repetition rule and the guard that lets a repeat collapse, the
       style limits, the fenced instructions, the examples, the new guard checks - is made there.
 - [ ] **Commas before "und"** (2026-11-06): wrong ones were seen; the normalizer now drops them
       between list items and main clauses and keeps them where they may close a clause, an

@@ -2,6 +2,8 @@ package app.amethyst.core.text
 
 import app.amethyst.core.privacy.TrustLevel
 import app.amethyst.core.settings.WritingStyle
+import app.amethyst.core.stats.ApiUsage
+import app.amethyst.core.stats.RateLimits
 
 /**
  * A chat model that tidies a transcript: [ChatCleanup] for every server that speaks the OpenAI
@@ -13,7 +15,15 @@ interface TextCleanup {
     /** The chat model's id, for the log. */
     val model: String
 
-    data class Cleaned(val text: String, val latencyMs: Long, val trust: TrustLevel)
+    data class Cleaned(
+        val text: String,
+        val latencyMs: Long,
+        val trust: TrustLevel,
+        /** Token counts Groq sent with a chat completion; null for other services. */
+        val usage: ApiUsage? = null,
+        /** Rate-limit headers Groq sent with the request; null for other services. */
+        val limits: RateLimits? = null,
+    )
 
     /** Opens the connection while the user is still speaking; true when it is open, silent otherwise. */
     suspend fun warmUp(): Boolean
@@ -22,7 +32,8 @@ interface TextCleanup {
      * [style] and [instruction] come from the target app's profile; the default only tidies.
      * [generalInstruction] is the user's own addition for every app. [language] is the
      * dictation's language as far as the caller knows it ("de", "en"; see [LanguageGuess]):
-     * the prompt names it, and null keeps the general language rule.
+     * the prompt names it, and null keeps the general language rule. [dictionary] is the
+     * user's personal dictionary: its terms are named in the prompt as spellings to keep.
      * [onProgress] hears how much of the reply has come (0..1, against the dictation's length)
      * while a streamed reply arrives; a reply in one piece never calls it.
      */
@@ -32,6 +43,7 @@ interface TextCleanup {
         instruction: String? = null,
         generalInstruction: String? = null,
         language: String? = null,
+        dictionary: List<DictionaryEntry> = emptyList(),
         onProgress: ((Float) -> Unit)? = null,
     ): Result<Cleaned>
 

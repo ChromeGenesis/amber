@@ -12,7 +12,9 @@ import app.amethyst.core.settings.WritingStyle
  * breaks. A spoken self-correction ("um drei, nee, um vier") rightly drops a number or a
  * negation - but only one said before the correction marker, in the part taken back. What
  * comes after the last marker is kept, so its negations and numbers must survive; the
- * "added" checks never relax.
+ * "added" checks never relax. An immediately repeated block ("ich komme nicht, ich komme
+ * nicht") counts once, so its negation or number must survive once and the text may shrink
+ * by the repeat.
  */
 object CleanupGuard {
 
@@ -55,16 +57,21 @@ object CleanupGuard {
         // Spoken line breaks are the user's; a tidy-up keeps them.
         if (cleaned.count { it == '\n' } < original.count { it == '\n' }) return Verdict.LINE_BREAKS
         val correction = correction(original)
-        if (!lengthFits(original, cleaned, style, corrected = correction != null)) return Verdict.LENGTH
+        // A repeat says the same thing twice: the text may get shorter by the repetition.
+        val repetitionFree = withoutRepeats(original)
+        if (!lengthFits(original, cleaned, style, corrected = correction != null, repetitionFree.length)) {
+            return Verdict.LENGTH
+        }
         if (languageChanged(original, cleaned, language)) return Verdict.LANGUAGE
         if (hasPreamble(original, cleaned)) return Verdict.PREAMBLE
         if (!ownWordsFit(original, cleaned, style, ownInstruction)) return Verdict.OWN_WORDS
         val negationsBefore = negations(original)
         val negationsAfter = negations(cleaned)
         if (negationsAfter > negationsBefore) return Verdict.NEGATION_ADDED
-        // Only the part taken back may lose its negations and numbers.
+        // Only the part taken back may lose its negations - and a repetition needs one of
+        // them, not two: "ich komme nicht, ich komme nicht" keeps one "nicht".
         val kept = correction?.kept ?: original
-        if (negationsAfter < negationsBefore && negationsAfter < negations(kept)) return Verdict.NEGATION_DROPPED
+        if (negationsAfter < negations(withoutRepeats(kept))) return Verdict.NEGATION_DROPPED
         val before = numberGroups(original)
         val after = numberGroups(cleaned)
         if (after.any { !it.foundIn(before) }) return Verdict.NUMBER_ADDED
@@ -76,9 +83,16 @@ object CleanupGuard {
      * A cleanup changes a text's length only so far: tidying neither halves nor doubles it, a
      * note may shrink more, a formal message grow a little more. Very short dictations get
      * room, since one word more or less is a big share of them. A self-correction ([corrected])
-     * drops the version taken back, which may be most of what was said.
+     * drops the version taken back, which may be most of what was said; a repetition
+     * ([withoutRepeats]) drops words said twice, so the floor follows what is left.
      */
-    private fun lengthFits(original: String, cleaned: String, style: WritingStyle, corrected: Boolean): Boolean {
+    private fun lengthFits(
+        original: String,
+        cleaned: String,
+        style: WritingStyle,
+        corrected: Boolean,
+        repetitionFreeChars: Int,
+    ): Boolean {
         val slack = if (original.length < 40) 20 else 0
         val (low, high) = when (style) {
             WritingStyle.AS_SPOKEN, WritingStyle.CASUAL -> 0.5 to 1.5
@@ -86,7 +100,8 @@ object CleanupGuard {
             WritingStyle.CONCISE -> 0.25 to 1.2
         }
         val lowest = if (corrected) minOf(low, CORRECTED_LOW) else low
-        return cleaned.length in (original.length * lowest).toInt() - slack..(original.length * high).toInt() + slack
+        val shortest = minOf(original.length, repetitionFreeChars)
+        return cleaned.length in (shortest * lowest).toInt() - slack..(original.length * high).toInt() + slack
     }
 
     /**
@@ -187,6 +202,60 @@ object CleanupGuard {
         val last = markers(lower).maxByOrNull { it.last } ?: return null
         if (FIRST_WORD.find(lower.substring(0, last.first)) == null) return null
         return Correction(kept = lower.substring(last.last + 1))
+    }
+
+    // --- Repetition ---------------------------------------------------------------------
+
+    /** The longest block of words that counts as a repetition; about a long sentence. */
+    private const val REPEAT_WORDS = 40
+
+    /**
+     * [text] with an immediately repeated block of two or more words kept once:
+     * "ich komme nicht, ich komme nicht" -> "ich komme nicht". A cleanup may drop the repeat,
+     * and then the negation or number it held is required once, not twice. Words only, so the
+     * result is for counting, never for typing; [text] itself when nothing repeats.
+     */
+    internal fun withoutRepeats(text: String): String {
+        val words = tokens(text).map { it.word }
+        if (words.size < 4) return text
+        val kept = mutableListOf<String>()
+        var changed = false
+        var i = 0
+        while (i < words.size) {
+            val length = repeatedBlock(words, i)
+            if (length != null) {
+                kept += words.subList(i, i + length)
+                var next = i + length
+                // All copies, not just the second: "A A A" is one statement.
+                while (next + length <= words.size &&
+                    words.subList(next, next + length) == words.subList(i, i + length)
+                ) {
+                    next += length
+                }
+                i = next
+                changed = true
+            } else {
+                kept += words[i++]
+            }
+        }
+        return if (changed) kept.joinToString(" ") else text
+    }
+
+    /** The longest run of words at [i] that repeats directly after itself; null below two words. */
+    private fun repeatedBlock(words: List<String>, i: Int): Int? {
+        val most = minOf((words.size - i) / 2, REPEAT_WORDS)
+        for (length in most downTo 2) {
+            if (words[i] != words[i + length]) continue
+            var same = true
+            for (k in 1 until length) {
+                if (words[i + k] != words[i + length + k]) {
+                    same = false
+                    break
+                }
+            }
+            if (same) return length
+        }
+        return null
     }
 
     // --- Negations ----------------------------------------------------------------------

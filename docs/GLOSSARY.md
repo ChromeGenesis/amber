@@ -27,6 +27,9 @@ Plain words for everyone: no "engine", "backend" or "endpoint" on screen. The Ge
 | The secret for a service | API key | API-Schlüssel | token |
 | The first-run steps | introduction | Einführung | onboarding, wizard |
 | "äh", "ähm" | filler words | Füllwörter | |
+| The user's own names and terms | personal dictionary | persönliches Wörterbuch | vocabulary, glossary |
+| One of its words | word, term | Wort, Begriff | entry |
+| A wrong spelling replaced every time | correction | Korrektur | replacement, rule |
 | The microphone's audio | recording | Aufnahme | capture |
 | Holding a dictation | Pause, Resume | Pause, Weiter | |
 | Quick menu while listening | Start over, Cancel | Neu anfangen, Abbrechen | |
