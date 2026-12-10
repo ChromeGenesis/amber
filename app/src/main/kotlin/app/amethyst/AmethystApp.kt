@@ -322,6 +322,18 @@ class Graph(private val app: Application) {
                             ),
                         )
                     }
+                    // Visible feedback even without the notification permission: a toast
+                    // names the learning at once; the notification adds Undo where allowed.
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        val first = learned.firstOrNull()
+                        if (first != null) {
+                            android.widget.Toast.makeText(
+                                app,
+                                app.getString(R.string.learned_toast, first.first, first.second),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
                     LearnedNotifier(app).post(learned)
                 }
             },

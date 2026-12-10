@@ -57,6 +57,16 @@ class TextInserter(
         private set
 
     /**
+     * The field's whole text right after the last successful insertion, read back through
+     * the same target - the baseline the dictionary watcher diffs later corrections
+     * against. Null when the target cannot be read (an input-connection-only field);
+     * the watcher then settles its baseline from the text-changed events themselves.
+     */
+    @Volatile
+    var lastFieldTextAfter: String? = null
+        private set
+
+    /**
      * Into the field that has focus - or, with [into], into that node: a field found again
      * after Android lost track of the focus ([refind]).
      */
@@ -73,6 +83,11 @@ class TextInserter(
             resolveTarget()
         }
         val outcome = engine.insert(target, text, options, allowClipboard)
+        lastFieldTextAfter = if (outcome.insertedIntoField) {
+            runCatching { target?.readField()?.text }.getOrNull()
+        } else {
+            null
+        }
 
         lastTrace = "$trace → ${outcome.strategy.name}" +
             when {

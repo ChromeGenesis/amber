@@ -533,7 +533,7 @@ class DictationController(
         // What went into the field is the baseline for learning from corrections typed
         // into it next (see LearnWatcher); it ignores itself while our insertion settles.
         if (insertion.insertedIntoField && app != null && !fragment.isNullOrEmpty()) {
-            graph.learnWatcher.onInserted(app, fragment)
+            graph.learnWatcher.onInserted(app, fragment, graph.accessibilityService?.textInserter?.lastFieldTextAfter)
         }
     }
 

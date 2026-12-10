@@ -42,13 +42,23 @@ class LearnWatcher(
     @Volatile
     private var pending: Pending? = null
 
-    /** A dictation landed in [packageName]'s field as [fragment]: start watching that field. */
-    fun onInserted(packageName: String, fragment: String) {
+    /**
+     * A dictation landed in [packageName]'s field as [fragment]: start watching that field.
+     * [baseline] is the field's whole text right after the insertion, read back by the
+     * inserter - with it, a correction typed immediately still diffs against the dictated
+     * text, not against itself.
+     */
+    fun onInserted(packageName: String, fragment: String, baseline: String? = null) {
         if (!enabled()) {
             pending = null
             return
         }
-        pending = Pending(packageName, fragment, SystemClock.elapsedRealtime() + WINDOW_MS)
+        pending = Pending(
+            packageName = packageName,
+            fragment = fragment,
+            expiresAt = SystemClock.elapsedRealtime() + WINDOW_MS,
+            baseline = baseline?.takeIf { it.length <= MAX_FIELD_CHARS },
+        )
         DebugLog.i(TAG) { "dictionary watch armed for an insertion" }
     }
 
@@ -70,11 +80,12 @@ class LearnWatcher(
         val text = after?.takeIf { it.length <= MAX_FIELD_CHARS } ?: return
         watch.latest = text
         if (watch.baseline == null) {
-            // Our own insertion's events are still arriving (or its text never comes as an
-            // event). Settle: after a quiet spell the newest text is the baseline - unless
-            // this event is already late, when its beforeText is the field as dictated into.
-            val settledFor = now - (watch.expiresAt - WINDOW_MS)
-            if (settledFor > SETTLE_LATE_MS && before != null && before.length <= MAX_FIELD_CHARS) {
+            // No read-back baseline (an input-connection-only field). The first event's
+            // beforeText is the field as it stood before that change - a valid baseline
+            // even when the event is our own insertion echoing: the diff then shows a pure
+            // insertion, and learning ignores pure insertions. Only an event without a
+            // beforeText falls back to settling on the newest text after a quiet spell.
+            if (before != null && before.length <= MAX_FIELD_CHARS) {
                 watch.baseline = before
                 scheduleLearn()
             } else {
@@ -124,7 +135,6 @@ class LearnWatcher(
         const val TAG = "Amber"
         const val WINDOW_MS = 10 * 60 * 1000L
         const val SETTLE_MS = 1_200L
-        const val SETTLE_LATE_MS = 3_000L
         const val QUIET_MS = 1_000L
         const val MAX_FIELD_CHARS = 20_000
     }

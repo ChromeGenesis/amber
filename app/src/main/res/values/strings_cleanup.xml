@@ -133,6 +133,7 @@
     <string name="dictionary_learn">Learn from my corrections</string>
     <string name="dictionary_learn_note">Right after a dictation: a word you fix in the field becomes an entry here - with a short Undo if you change your mind.</string>
     <string name="learned_title">Learned a correction</string>
+    <string name="learned_toast">Learned: %1$s → %2$s</string>
     <string name="learned_entry">%1$s → %2$s</string>
     <string name="learned_undo">Undo</string>
     <plurals name="learned_more">

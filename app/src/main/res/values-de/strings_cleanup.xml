@@ -133,6 +133,7 @@
     <string name="dictionary_learn">Aus meinen Korrekturen lernen</string>
     <string name="dictionary_learn_note">Direkt nach einem Diktat: Ein Wort, das du im Feld korrigierst, wird hier zum Eintrag – mit kurzem Rückgängig, falls du es dir anders überlegst.</string>
     <string name="learned_title">Korrektur gelernt</string>
+    <string name="learned_toast">Gelernt: %1$s → %2$s</string>
     <string name="learned_entry">%1$s → %2$s</string>
     <string name="learned_undo">Rückgängig</string>
     <plurals name="learned_more">
