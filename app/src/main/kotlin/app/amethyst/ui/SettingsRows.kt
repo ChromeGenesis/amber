@@ -180,7 +180,7 @@ fun IconTile(icon: ImageVector) {
     Box(
         Modifier
             .size(TileSize)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(AmberPalette.Deep),
         contentAlignment = Alignment.Center,
     ) {

@@ -257,7 +257,7 @@ private const val OFF_ID = "__off__"
 
 /** Every picker tile has this height: the grid's shapes line up, chosen or not. */
 private val TILE_HEIGHT = 112.dp
-private val TILE_SHAPE = RoundedCornerShape(24.dp)
+private val TILE_SHAPE = RoundedCornerShape(28.dp)
 
 /** One service as a glass tile: monogram, name, one status line - its model when chosen. */
 @Composable

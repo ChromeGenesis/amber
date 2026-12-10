@@ -51,11 +51,12 @@ data class AmberColors(
     companion object {
         val Dark = AmberColors(
             dark = true,
-            // Warm near-black (ember, not grey): cards sit a clear step above the page.
-            background = Color(0xFF110D0A),
-            surface = Color(0xFF1D1712),
-            elevated = Color(0xFF2A2119),
-            outline = Color(0xFF3A2E23),
+            // Near-black neutral, as in the Trademum app: the page is almost black,
+            // cards sit one hairline step above it, and colour comes from the washes.
+            background = Color(0xFF050506),
+            surface = Color(0xFF101114),
+            elevated = Color(0xFF1A1C1F),
+            outline = Color(0xFF2A2D31),
             primary = Color(0xFFFFB020),
             deep = Color(0x33FFB020),
             text = Color(0xFFEDEDED),
@@ -72,11 +73,13 @@ data class AmberColors(
          */
         val Light = AmberColors(
             dark = false,
-            background = Color(0xFFF6F3EE),
+            // Milk, not white: a warm off-white ground under white cards, as in the
+            // Trademum app light theme. The washes pool amber top right, blue low left.
+            background = Color(0xFFF4EEE3),
             surface = Color(0xFFFFFFFF),
-            elevated = Color(0xFFEDE9E1),
-            outline = Color(0xFFD9D3C8),
-            primary = Color(0xFF9A4D00),
+            elevated = Color(0xFFECE3D2),
+            outline = Color(0xFFDBD0BB),
+            primary = Color(0xFF8A4400),
             deep = Color(0x33FFB020),
             text = Color(0xFF1C1A17),
             muted = Color(0xFF625C53),
@@ -127,8 +130,8 @@ object AmberPalette {
 }
 
 object AmberShapes {
-    val Card = RoundedCornerShape(22.dp)
-    val Inner = RoundedCornerShape(16.dp)
+    val Card = RoundedCornerShape(26.dp)
+    val Inner = RoundedCornerShape(20.dp)
     val Button = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(percent = 50)
 }

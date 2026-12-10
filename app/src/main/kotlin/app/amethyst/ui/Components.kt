@@ -72,16 +72,16 @@ internal const val FAST_MS = 150
 fun Modifier.liquidGlass(selected: Boolean = false, shape: Shape = AmberShapes.Inner): Modifier = composed {
     val dark = LocalAmberColors.current.dark
     val top = when {
-        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.22f else 0.18f)
-        dark -> Color.White.copy(alpha = 0.055f)
+        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.16f else 0.18f)
+        dark -> Color.White.copy(alpha = 0.04f)
         else -> Color.White.copy(alpha = 0.62f)
     }
     val bottom = when {
-        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.08f else 0.07f)
-        dark -> Color.White.copy(alpha = 0.02f)
+        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.06f else 0.07f)
+        dark -> Color.White.copy(alpha = 0.012f)
         else -> Color.White.copy(alpha = 0.34f)
     }
-    val rimTop = if (dark) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.85f)
+    val rimTop = if (dark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.85f)
     val rimBottom = if (selected) {
         AmberPalette.Flame.copy(alpha = 0.55f)
     } else if (dark) {
@@ -103,9 +103,9 @@ fun Modifier.liquidGlass(selected: Boolean = false, shape: Shape = AmberShapes.I
 @Composable
 fun GlassSheen(modifier: Modifier = Modifier) {
     val dark = LocalAmberColors.current.dark
-    val sheen = Color.White.copy(alpha = if (dark) 0.10f else 0.45f)
+    val sheen = Color.White.copy(alpha = if (dark) 0.07f else 0.45f)
     Canvas(modifier) {
-        val radius = size.minDimension * 1.4f
+        val radius = size.minDimension * 1.1f
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(sheen, Color.Transparent),

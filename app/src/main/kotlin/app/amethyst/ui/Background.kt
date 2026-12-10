@@ -30,9 +30,12 @@ fun AmberBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
     val dark = LocalAmberColors.current.dark
     val background = AmberPalette.Background
     val surface = AmberPalette.Surface
-    val cool = AmberPalette.TrustCloud
-    val warmAlpha = if (dark) 0.30f else 0.17f
-    val coolAlpha = if (dark) 0.20f else 0.12f
+    // Small corner pools, not page washes: a warm white light at the top right,
+    // a blue one low at the left, as in the Trademum app. Light theme keeps amber.
+    val warm = if (dark) Color(0xFFFFD9A0) else Color(0xFFFFC978)
+    val cool = if (dark) Color(0xFF5B8DEF) else Color(0xFF8FB4E8)
+    val warmAlpha = if (dark) 0.16f else 0.20f
+    val coolAlpha = if (dark) 0.14f else 0.18f
     Box(
         modifier
             .fillMaxSize()
@@ -57,16 +60,16 @@ fun AmberBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
                     center = center,
                 )
             }
-            // Warm primary wash, bleeding off the top right.
+            // Warm light pool, bleeding off the top right corner.
             wash(
-                center = Offset(size.width * 1.02f, -size.height * 0.06f),
-                radius = size.minDimension * 1.25f,
-                color = AmberPalette.Flame.copy(alpha = warmAlpha),
+                center = Offset(size.width * 1.08f, -size.height * 0.10f),
+                radius = size.minDimension * 0.85f,
+                color = warm.copy(alpha = warmAlpha),
             )
-            // Cool wash, anchored low left.
+            // Blue pool, anchored low left.
             wash(
-                center = Offset(-size.width * 0.18f, size.height * 1.04f),
-                radius = size.minDimension * 1.1f,
+                center = Offset(-size.width * 0.22f, size.height * 1.08f),
+                radius = size.minDimension * 0.75f,
                 color = cool.copy(alpha = coolAlpha),
             )
         }
