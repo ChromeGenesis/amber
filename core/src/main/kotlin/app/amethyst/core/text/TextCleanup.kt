@@ -1,6 +1,7 @@
 package app.amethyst.core.text
 
 import app.amethyst.core.privacy.TrustLevel
+import app.amethyst.core.settings.CleanupLevel
 import app.amethyst.core.settings.WritingStyle
 import app.amethyst.core.stats.ApiUsage
 import app.amethyst.core.stats.RateLimits
@@ -44,6 +45,7 @@ interface TextCleanup {
         generalInstruction: String? = null,
         language: String? = null,
         dictionary: List<DictionaryEntry> = emptyList(),
+        level: CleanupLevel = CleanupLevel.LIGHT,
         onProgress: ((Float) -> Unit)? = null,
     ): Result<Cleaned>
 

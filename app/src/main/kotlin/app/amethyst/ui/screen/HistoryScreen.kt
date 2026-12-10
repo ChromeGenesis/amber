@@ -408,6 +408,20 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                                     Icon(AmberIcons.Copy, contentDescription = stringResource(R.string.history_copy), tint = AmberPalette.Primary)
                                 }
                             }
+                            // The text as recognized, back into its field (or onto the
+                            // clipboard when the field is gone) - the undo of a cleanup
+                            // the speaker did not want, without transcribing again.
+                            if (entry.status == EntryStatus.DONE && entry.rawText.isNotBlank() && entry.rawText != entry.text) {
+                                IconButton(
+                                    onClick = {
+                                        stopPlayback()
+                                        scope.launch { graph.dictation.deliverQueued(entry, entry.rawText) }
+                                    },
+                                    modifier = Modifier.size(44.dp),
+                                ) {
+                                    Icon(AmberIcons.TextFields, contentDescription = stringResource(R.string.history_insert_raw), tint = AmberPalette.Primary)
+                                }
+                            }
                             if ((entry.status == EntryStatus.PENDING || entry.status == EntryStatus.FAILED) && entry.audioFile.isNotBlank()) {
                                 IconButton(
                                     onClick = {

@@ -20,6 +20,7 @@ object SettingsTitles {
             SettingsItem.RELIABILITY -> R.string.settings_reliability
             SettingsItem.APPEARANCE -> R.string.settings_appearance
             SettingsItem.HISTORY -> R.string.settings_history
+            SettingsItem.SNIPPETS -> R.string.settings_snippets
             SettingsItem.STATISTICS -> R.string.settings_statistics
             SettingsItem.DIAGNOSTICS -> R.string.settings_diagnostics
             SettingsItem.UPDATES -> R.string.settings_updates

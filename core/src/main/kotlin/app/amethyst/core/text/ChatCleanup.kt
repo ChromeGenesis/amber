@@ -7,6 +7,7 @@ import app.amethyst.core.net.HttpBody
 import app.amethyst.core.net.HttpRequest
 import app.amethyst.core.net.SecureChannel
 import app.amethyst.core.privacy.TrustLevel
+import app.amethyst.core.settings.CleanupLevel
 import app.amethyst.core.settings.WritingStyle
 import app.amethyst.core.stats.ApiUsage
 import app.amethyst.core.stats.RateLimits
@@ -64,6 +65,7 @@ class ChatCleanup(
         generalInstruction: String?,
         language: String?,
         dictionary: List<DictionaryEntry>,
+        level: CleanupLevel,
         onProgress: ((Float) -> Unit)?,
     ): Result<Cleaned> {
         if (text.isBlank()) return Result.success(Cleaned(text, 0, TrustLevel.ON_DEVICE))
@@ -83,7 +85,7 @@ class ChatCleanup(
             put(
                 "messages",
                 buildJsonArray {
-                    add(message("system", systemPrompt(style, instruction, generalInstruction, language, dictionary)))
+                    add(message("system", systemPrompt(style, instruction, generalInstruction, language, dictionary, level)))
                     EXAMPLES.forEach { (spoken, tidied) ->
                         add(message("user", fenced(spoken)))
                         add(message("assistant", tidied))
@@ -128,7 +130,7 @@ class ChatCleanup(
             return Result.failure(SttFailure(Problem.CleanupCutOff, "finish_reason=${reply.finishReason}"))
         }
         val limits = RateLimits.from(sent.response.headers)
-        return accepted(text, reply.content ?: "", style, instruction, generalInstruction, language)
+        return accepted(text, reply.content ?: "", style, instruction, generalInstruction, language, level = level)
             .map { Cleaned(it, clock() - startedAt, sent.trust, reply.usage, limits) }
     }
 
@@ -144,9 +146,13 @@ class ChatCleanup(
             instruction: String?,
             generalInstruction: String?,
             language: String?,
+            level: CleanupLevel = CleanupLevel.LIGHT,
         ): Result<String> {
             val cleaned = unwrap(reply)
-            val ownInstruction = !instruction.isNullOrBlank() || !generalInstruction.isNullOrBlank()
+            // Medium may reword for clarity: the guard asks for a smaller own-words share
+            // then, exactly as it does for a user's own instruction.
+            val ownInstruction = !instruction.isNullOrBlank() || !generalInstruction.isNullOrBlank() ||
+                level == CleanupLevel.MEDIUM
             val verdict = CleanupGuard.verdict(text, cleaned, style, ownInstruction, language)
             if (verdict != CleanupGuard.Verdict.OK) {
                 // The reason, never the reply: that would put the dictation into the diagnostics.
@@ -288,6 +294,7 @@ class ChatCleanup(
             generalInstruction: String? = null,
             language: String? = null,
             dictionary: List<DictionaryEntry> = emptyList(),
+            level: CleanupLevel = CleanupLevel.LIGHT,
         ): String = buildString {
             append(INTRO).append("\n\n")
             append(HARD_RULES).append('\n')
@@ -296,6 +303,10 @@ class ChatCleanup(
             append(CONTEXT).append("\n\n")
             append(WHAT_TO_FIX).append("\n\n")
             PersonalDictionary.promptBlock(dictionary)?.let { append(it).append("\n\n") }
+            if (level == CleanupLevel.MEDIUM) {
+                append("Rewording: you may reword awkward phrasing for clarity and conciseness, " +
+                    "while preserving every statement, negation, number and name exactly as meant.\n\n")
+            }
             append(styleRule(style))
             fence(generalInstruction)?.let {
                 append("\n\nThe user's addition for every app, $ADDITION_NOTE:\n<user_addition>\n$it\n</user_addition>")

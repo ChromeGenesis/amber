@@ -146,4 +146,13 @@
         <item quantity="one">%d Wort gelernt</item>
         <item quantity="other">%d Wörter gelernt</item>
     </plurals>
+    <string name="cleanup_level">Wie stark bearbeiten</string>
+    <string name="cleanup_level_light">Leicht bearbeiten</string>
+    <string name="cleanup_level_light_note">Grammatik, Satzzeichen und Korrekturen</string>
+    <string name="cleanup_level_medium">Mittel bearbeiten</string>
+    <string name="cleanup_level_medium_note">Formuliert auch für Klarheit um</string>
+    <string name="snippets_empty">Noch nichts gespeichert. Trage einen Satz ein, den du oft sagst, zum Beispiel deine E-Mail-Adresse, und sprich den Auslöser, um ihn einzufügen.</string>
+    <string name="snippets_add">Textbaustein hinzufügen</string>
+    <string name="snippets_trigger">Auslöse-Satz</string>
+    <string name="snippets_text">Einzufügender Text</string>
 </resources>

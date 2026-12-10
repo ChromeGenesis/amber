@@ -186,4 +186,11 @@
     <string name="quick_menu_swap_note">Choosing one in use swaps the two places.</string>
     <string name="quick_menu_fixed">While you dictate, the menu stays fixed: Cancel, No cleanup, Start over, Pause.</string>
     <string name="quick_menu_reset">Reset to default</string>
+    <string name="settings_snippets">Snippets</string>
+    <string name="settings_snippets_summary">Phrases that expand to saved text</string>
+    <string name="settings_kw_snippets">shortcuts templates signature address trigger expand insert phrases</string>
+    <plurals name="snippets_count">
+        <item quantity="one">%d snippet</item>
+        <item quantity="other">%d snippets</item>
+    </plurals>
 </resources>

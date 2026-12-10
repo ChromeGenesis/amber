@@ -42,6 +42,15 @@ object TranscriptNormalizer {
     private val UNICODE_BREAKS = Regex("[\\u2028\\u2029]")
     private val SPACE_BEFORE_PUNCTUATION = Regex("\\s+([,.;:!?])")
     private val REPEATED_PUNCTUATION = Regex("([,.;:!?])\\1+")
+
+    /**
+     * Breaks spoken by name, after Wispr Flow spoken punctuation: "new line" and
+     * "new paragraph" (German: "neue Zeile", "neuer Absatz"). Only the break phrases
+     * convert - a comma spoken as a word stays a word, because prose about commas is
+     * common and a wrongly inserted comma is worse than a missing one.
+     */
+    private val SPOKEN_PARAGRAPH = Regex("(?i)\\b(start\\s+a\\s+new\\s+paragraph|new\\s+paragraph|next\\s+paragraph|paragraph\\s+break|neuer\\s+absatz|nächster\\s+absatz)\\b")
+    private val SPOKEN_LINE = Regex("(?i)\\b(new\\s+line|next\\s+line|line\\s+break|skip\\s+a\\s+line|neue\\s+zeile|nächste\\s+zeile)\\b")
     private val TRIM_CHARS = charArrayOf(' ', '\t', ',', ';', ':')
 
     /**
@@ -58,14 +67,21 @@ object TranscriptNormalizer {
     ): String {
         var text = raw.replace(INVISIBLE, "").replace(UNICODE_BREAKS, if (keepLineBreaks) "\n" else " ").trim()
         if (text.isEmpty()) return ""
+        // Breaks spoken by name become real breaks, and a spoken break keeps the lines
+        // even without the cleanup: the speaker asked for them out loud. Breaks the
+        // engine already sent still collapse to one line without the cleanup, as before.
+        val beforeSpoken = text
+        text = SPOKEN_PARAGRAPH.replace(text, "\n\n")
+        text = SPOKEN_LINE.replace(text, "\n")
+        val keepLines = keepLineBreaks || text != beforeSpoken
         val spaced = text.replace(WHITESPACE, " ")
         val german = GermanCommas.isGerman(language, spaced)
         // "um" and "eh" are words in German: dropped only where the text is plainly English.
         val english = !german && GermanCommas.isEnglish(language, spaced)
-        val lines = if (keepLineBreaks) text.split('\n') else listOf(text)
+        val lines = if (keepLines) text.split('\n') else listOf(text)
 
         text = lines.joinToString("\n") { line -> tidyLine(line, options, german, english) }
-        text = if (keepLineBreaks) {
+        text = if (keepLines) {
             text.replace(SPACES_AROUND_BREAK, "\n").replace(BLANK_LINES, "\n\n").trim('\n', ' ')
         } else {
             text

@@ -69,7 +69,8 @@
     <string name="history_play_failed">Aufnahme konnte nicht abgespielt werden.</string>
     <string name="history_search_hint">Diktate durchsuchen</string>
     <string name="history_search_none">Kein Diktat passt zu \u201e%1$s\u201c.</string>
-    <string name="history_show_raw">Wie erkannt anzeigen</string>
+        <string name="history_insert_raw">Wie erkannt einfügen</string>
+<string name="history_show_raw">Wie erkannt anzeigen</string>
     <string name="history_hide_raw">Nur bereinigt anzeigen</string>
     <string name="history_status_saved">gespeichert</string>
     <string name="history_status_inserted">eingefügt</string>

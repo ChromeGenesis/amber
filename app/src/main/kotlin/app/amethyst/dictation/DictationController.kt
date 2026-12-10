@@ -649,7 +649,14 @@ class DictationController(
                 if (_mode.value == RunMode.COMMAND) {
                     runCommand(transcript, appLabels)
                 } else {
-                    val cleaned = cleanUp(transcript)
+                    // A snippet trigger spoken alone inserts the saved text as written:
+                    // no cleanup, no reformatting - the saved text is the point.
+                    val expanded = app.amethyst.core.text.Snippets.expand(transcript.text, settings.snippets)
+                    val cleaned = if (expanded != null) {
+                        transcript.copy(text = expanded, formatted = true)
+                    } else {
+                        cleanUp(transcript)
+                    }
                     val delivery = deliver(cleaned, settings, engineConfig.id)
                     currentEntry?.let { entry ->
                         if (cleaned.text.isBlank()) {
@@ -1300,6 +1307,7 @@ class DictationController(
                         generalInstruction = settings.cleanupInstruction,
                         language = language,
                         dictionary = settings.personalDictionary,
+                        level = settings.cleanupLevel,
                     ) { done -> wait?.report(WaitProgress.Step.CLEANUP, done) }
                 }
                 // "As recognized" from the quick menu wins over a cleanup still on its way.

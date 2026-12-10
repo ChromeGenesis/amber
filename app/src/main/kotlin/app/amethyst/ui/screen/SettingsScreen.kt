@@ -93,7 +93,7 @@ import app.amethyst.ui.words
 import kotlin.math.roundToInt
 
 /** Where a settings row leads. */
-enum class SettingsPage { RECOGNITION, CLEANUP, FALLBACK, RECORDING, INSERTING, APP_STYLES, BUBBLE, QUICK_MENU, COMMANDS, HISTORY, STATS, RELIABILITY, DIAGNOSTICS, UPDATES, LICENSES }
+enum class SettingsPage { RECOGNITION, CLEANUP, FALLBACK, RECORDING, INSERTING, APP_STYLES, BUBBLE, QUICK_MENU, COMMANDS, HISTORY, STATS, RELIABILITY, DIAGNOSTICS, UPDATES, LICENSES, SNIPPETS }
 
 /**
  * Amber's settings in groups: the most used, the per-app styles, the advanced ones and Amber
@@ -156,6 +156,15 @@ fun SettingsScreen(
         SettingsItem.HISTORY -> NavRow(
             stringResource(R.string.settings_history), stringResource(R.string.settings_history_summary), icon = AmberIcons.History,
         ) { onOpen(SettingsPage.HISTORY) }
+        SettingsItem.SNIPPETS -> NavRow(
+            stringResource(R.string.settings_snippets),
+            if (settings.snippets.isEmpty()) {
+                stringResource(R.string.settings_snippets_summary)
+            } else {
+                androidx.compose.ui.res.pluralStringResource(R.plurals.snippets_count, settings.snippets.size, settings.snippets.size)
+            },
+            icon = AmberIcons.Subject,
+        ) { onOpen(SettingsPage.SNIPPETS) }
         SettingsItem.STATISTICS -> NavRow(stringResource(R.string.settings_statistics), words(SettingsSummaries.onOff(settings.stats.keep)), icon = AmberIcons.BarChart) { onOpen(SettingsPage.STATS) }
         SettingsItem.DIAGNOSTICS -> NavRow(stringResource(R.string.settings_diagnostics), words(SettingsSummaries.diagnostics(diagnosticsCount)), icon = AmberIcons.Bug) { onOpen(SettingsPage.DIAGNOSTICS) }
         SettingsItem.UPDATES -> NavRow(
@@ -187,6 +196,7 @@ fun SettingsScreen(
             SettingsItem.RELIABILITY -> stringResource(R.string.settings_reliability)
             SettingsItem.APPEARANCE -> stringResource(R.string.settings_appearance)
             SettingsItem.HISTORY -> stringResource(R.string.settings_history)
+            SettingsItem.SNIPPETS -> stringResource(R.string.settings_snippets)
             SettingsItem.STATISTICS -> stringResource(R.string.settings_statistics)
             SettingsItem.DIAGNOSTICS -> stringResource(R.string.settings_diagnostics)
             SettingsItem.UPDATES -> stringResource(R.string.settings_updates)
@@ -206,6 +216,7 @@ fun SettingsScreen(
             SettingsItem.RELIABILITY -> stringResource(R.string.settings_kw_reliability)
             SettingsItem.APPEARANCE -> stringResource(R.string.settings_kw_appearance)
             SettingsItem.HISTORY -> stringResource(R.string.settings_kw_history)
+            SettingsItem.SNIPPETS -> stringResource(R.string.settings_kw_snippets)
             SettingsItem.STATISTICS -> stringResource(R.string.settings_kw_statistics)
             SettingsItem.DIAGNOSTICS -> stringResource(R.string.settings_kw_diagnostics)
             SettingsItem.UPDATES -> stringResource(R.string.settings_kw_updates)

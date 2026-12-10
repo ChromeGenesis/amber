@@ -93,6 +93,7 @@ import app.amethyst.ui.screen.CleanupScreen
 import app.amethyst.ui.screen.DiagnosticsScreen
 import app.amethyst.ui.screen.EngineDetailScreen
 import app.amethyst.ui.screen.FallbackScreen
+import app.amethyst.ui.screen.SnippetsScreen
 import app.amethyst.ui.screen.HistoryScreen
 import app.amethyst.ui.screen.HomeScreen
 import app.amethyst.ui.screen.InsertingScreen
@@ -385,6 +386,7 @@ private fun Screen.title(): String = when (this) {
             SettingsPage.QUICK_MENU -> R.string.settings_quick_menu
             SettingsPage.COMMANDS -> R.string.settings_voice_commands
             SettingsPage.HISTORY -> R.string.settings_history
+            SettingsPage.SNIPPETS -> R.string.settings_snippets
             SettingsPage.STATS -> R.string.settings_statistics
             SettingsPage.RELIABILITY -> R.string.settings_reliability
             SettingsPage.DIAGNOSTICS -> R.string.settings_diagnostics
@@ -719,6 +721,7 @@ private fun AmethystScreens(
                             SettingsPage.QUICK_MENU -> QuickMenuScreen(settings, ::updateSettings)
                             SettingsPage.COMMANDS -> VoiceCommandsScreen(settings, ::updateSettings)
                             SettingsPage.HISTORY -> HistoryScreen(graph)
+                            SettingsPage.SNIPPETS -> SnippetsScreen(settings, ::updateSettings)
                             SettingsPage.STATS -> StatsScreen(
                                 settings = settings,
                                 stats = stats,

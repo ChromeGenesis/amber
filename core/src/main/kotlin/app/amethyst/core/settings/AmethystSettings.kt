@@ -277,6 +277,10 @@ data class AmethystSettings(
     val personalDictionary: List<DictionaryEntry> = app.amethyst.core.text.PersonalDefaults.DICTIONARY,
     /** Learn from corrections typed into the field a dictation went into. Off skips the watcher. */
     val learnFromCorrections: Boolean = true,
+    /** Voice shortcuts: speak the trigger phrase alone, get the saved text inserted as written. */
+    val snippets: List<app.amethyst.core.text.Snippet> = emptyList(),
+    /** How much the cleanup may edit beyond tidying: see [CleanupLevel]. */
+    val cleanupLevel: CleanupLevel = CleanupLevel.LIGHT,
     /** Who takes a recording the engine's server could not; see [app.amethyst.core.engine.Fallback]. */
     val fallback: FallbackSettings = FallbackSettings(),
     /** Whether the introduction ran; a fresh install starts without, see [SettingsCodec.migrate]. */
@@ -508,6 +512,15 @@ private fun migrateProfile(profile: AppProfile): AppProfile = profile.copy(
  */
 @Serializable
 data class CleanupChoice(val engineId: String, val model: String)
+
+/**
+ * How far the cleanup may go, after Wispr Flow Auto Cleanup. [LIGHT] tidies and corrects
+ * (the default here), [MEDIUM] may also reword for clarity and conciseness while keeping
+ * every statement, negation, number and name as meant. Off is the existing cleanup choice
+ * being null, not a level.
+ */
+@Serializable
+enum class CleanupLevel { LIGHT, MEDIUM }
 
 /**
  * An [AmberCatalog] as stored, with the [address] it was fetched from as a fingerprint

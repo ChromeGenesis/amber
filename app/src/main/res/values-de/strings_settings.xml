@@ -186,4 +186,11 @@
     <string name="quick_menu_swap_note">Wählst du eine belegte, tauschen die beiden Plätze.</string>
     <string name="quick_menu_fixed">Während du diktierst, bleibt das Menü fest: Abbrechen, Ohne Bereinigung, Neu anfangen, Pause.</string>
     <string name="quick_menu_reset">Auf Standard zurücksetzen</string>
+    <string name="settings_snippets">Textbausteine</string>
+    <string name="settings_snippets_summary">Sätze, die zu gespeichertem Text werden</string>
+    <string name="settings_kw_snippets">kürzel vorlagen signatur adresse auslöser einfügen sätze textbausteine</string>
+    <plurals name="snippets_count">
+        <item quantity="one">%d Textbaustein</item>
+        <item quantity="other">%d Textbausteine</item>
+    </plurals>
 </resources>

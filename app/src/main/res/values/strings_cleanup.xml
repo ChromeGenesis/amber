@@ -146,4 +146,13 @@
         <item quantity="one">%d word learned</item>
         <item quantity="other">%d words learned</item>
     </plurals>
+    <string name="cleanup_level">How much editing</string>
+    <string name="cleanup_level_light">Light editing</string>
+    <string name="cleanup_level_light_note">Grammar, punctuation and corrections</string>
+    <string name="cleanup_level_medium">Medium editing</string>
+    <string name="cleanup_level_medium_note">Also rewords for clarity</string>
+    <string name="snippets_empty">Nothing saved yet. Add a phrase you often say, like your email address, and speak the trigger to insert it.</string>
+    <string name="snippets_add">Add snippet</string>
+    <string name="snippets_trigger">Trigger phrase</string>
+    <string name="snippets_text">Text to insert</string>
 </resources>

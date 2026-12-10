@@ -153,6 +153,8 @@ class DictationQueue(
 
     /** The same cleanup the interactive path uses, without the bubble and its progress ring. */
     private suspend fun clean(raw: String, targetPackage: String?, settings: AmethystSettings): String {
+        // Snippets expand before any cleanup, exactly as on the interactive path.
+        app.amethyst.core.text.Snippets.expand(raw, settings.snippets)?.let { return it }
         val decision = CleanupRouting.decide(settings, targetPackage, null) { graph.secretStore.has(it) }
         val choice = decision.choice ?: return raw
         val cleanup = graph.engineFactory.cleanupFor(choice, settings) ?: return raw
@@ -167,6 +169,7 @@ class DictationQueue(
                 generalInstruction = settings.cleanupInstruction,
                 language = language,
                 dictionary = settings.personalDictionary,
+                level = settings.cleanupLevel,
             )
         }
         return result?.getOrNull()?.text ?: raw

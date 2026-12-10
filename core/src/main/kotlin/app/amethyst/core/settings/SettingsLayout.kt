@@ -22,6 +22,8 @@ enum class SettingsItem(val simple: Boolean, val group: SettingsGroupKind?) {
     APPEARANCE(simple = true, SettingsGroupKind.AMBER),
     /** The durable dictation list and its recordings. */
     HISTORY(simple = true, SettingsGroupKind.AMBER),
+    /** Spoken shortcuts that expand to saved text, on their own page. */
+    SNIPPETS(simple = true, SettingsGroupKind.AMBER),
     STATISTICS(simple = false, SettingsGroupKind.AMBER),
     DIAGNOSTICS(simple = false, SettingsGroupKind.AMBER),
 

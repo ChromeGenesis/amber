@@ -9,6 +9,7 @@ import app.amethyst.core.net.HttpResponse
 import app.amethyst.core.net.Redact
 import app.amethyst.core.net.SecureChannel
 import app.amethyst.core.privacy.TrustLevel
+import app.amethyst.core.settings.CleanupLevel
 import app.amethyst.core.settings.WritingStyle
 import app.amethyst.core.text.TextCleanup.Cleaned
 import kotlinx.serialization.json.Json
@@ -52,6 +53,7 @@ class ClaudeCleanup(
         generalInstruction: String?,
         language: String?,
         dictionary: List<DictionaryEntry>,
+        level: CleanupLevel,
         onProgress: ((Float) -> Unit)?,
     ): Result<Cleaned> {
         if (text.isBlank()) return Result.success(Cleaned(text, 0, TrustLevel.ON_DEVICE))
@@ -59,7 +61,7 @@ class ClaudeCleanup(
         val key = apiKeyProvider()?.takeIf { it.isNotBlank() }
             ?: return Result.failure(SttFailure(Problem.NoApiKey(service), "no key for this address"))
         val startedAt = clock()
-        val body = request(text, style, instruction, generalInstruction, language, dictionary)
+        val body = request(text, style, instruction, generalInstruction, language, dictionary, level)
         val request = HttpRequest(
             method = "POST",
             url = messagesUrl(baseUrl),
@@ -83,7 +85,7 @@ class ClaudeCleanup(
             // max_tokens, or anything new: the end of the dictation may be lost.
             else -> return Result.failure(SttFailure(Problem.CleanupCutOff, "stop_reason=${reply.stopReason}"))
         }
-        return ChatCleanup.accepted(text, reply.text, style, instruction, generalInstruction, language)
+        return ChatCleanup.accepted(text, reply.text, style, instruction, generalInstruction, language, level = level)
             .map { Cleaned(it, clock() - startedAt, sent.trust) }
     }
 
@@ -95,12 +97,13 @@ class ClaudeCleanup(
         generalInstruction: String?,
         language: String?,
         dictionary: List<DictionaryEntry> = emptyList(),
+        level: CleanupLevel = CleanupLevel.LIGHT,
     ): JsonObject = buildJsonObject {
         put("model", model)
         // As long as the dictation and a little more; with thinking left on, room for it too,
         // or a short dictation comes back cut off.
         put("max_tokens", text.length / 2 + 256 + if (thinkingOff == null) THINKING_HEADROOM else 0)
-        put("system", ChatCleanup.systemPrompt(style, instruction, generalInstruction, language, dictionary))
+        put("system", ChatCleanup.systemPrompt(style, instruction, generalInstruction, language, dictionary, level))
         thinkingOff?.let { type -> put("thinking", buildJsonObject { put("type", type) }) }
         put(
             "messages",

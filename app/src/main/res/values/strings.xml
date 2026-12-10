@@ -71,7 +71,8 @@
     <string name="history_play_failed">Could not play this recording.</string>
     <string name="history_search_hint">Search dictations</string>
     <string name="history_search_none">No dictation matches \u201c%1$s\u201d.</string>
-    <string name="history_show_raw">Show as recognized</string>
+        <string name="history_insert_raw">Insert as recognized</string>
+<string name="history_show_raw">Show as recognized</string>
     <string name="history_hide_raw">Show cleaned only</string>
     <string name="history_status_saved">saved</string>
     <string name="history_status_inserted">inserted</string>

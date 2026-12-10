@@ -276,6 +276,21 @@ class ChatCleanupTest {
     }
 
     @Test
+    fun `medium level licenses rewording in the prompt and loosens the guard share`() {
+        val light = ChatCleanup.systemPrompt(WritingStyle.AS_SPOKEN, null)
+        val medium = ChatCleanup.systemPrompt(WritingStyle.AS_SPOKEN, null, level = app.amethyst.core.settings.CleanupLevel.MEDIUM)
+        assertFalse("Rewording:" in light)
+        assertContains(medium, "you may reword awkward phrasing for clarity and conciseness")
+        // A reply reworded with new words that the light guard would reject passes at medium.
+        val spoken = "please send the invoice over to Anna as soon as you possibly can today"
+        val reworded = "Please forward the bill to Anna this afternoon."
+        assertFalse(ChatCleanup.plausible(spoken, reworded))
+        assertTrue(
+            ChatCleanup.accepted(spoken, reworded, WritingStyle.AS_SPOKEN, null, null, null, level = app.amethyst.core.settings.CleanupLevel.MEDIUM).isSuccess,
+        )
+    }
+
+    @Test
     fun `a rejected reply names the reason, never the reply`() = runTest {
         val result = cleanup(FakeHttpTransport.json(reply("Ich komme morgen."))).clean("ich komme morgen nicht")
         val failure = assertIs<app.amethyst.core.engine.SttFailure>(result.exceptionOrNull())

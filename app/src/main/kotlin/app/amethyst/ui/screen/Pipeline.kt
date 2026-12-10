@@ -52,6 +52,7 @@ import app.amethyst.core.text.PersonalDictionary
 import app.amethyst.ui.ChevronRight
 import app.amethyst.ui.ExpandChevron
 import app.amethyst.ui.GhostButton
+import app.amethyst.ui.GroupLabel
 import app.amethyst.ui.GlassSheen
 import app.amethyst.ui.Hint
 import app.amethyst.ui.LearnMore
@@ -104,6 +105,19 @@ fun CleanupScreen(
                 onOff = { access.onUpdateSettings { it.copy(cleanup = null) } },
             )
             CleanupLeavesPhoneHint(settings.activeEngine?.trustLevelForDisplay(), row?.engine?.trustLevelForDisplay())
+            GroupLabel(stringResource(R.string.cleanup_level))
+            RadioRow(
+                stringResource(R.string.cleanup_level_light),
+                stringResource(R.string.cleanup_level_light_note),
+                selected = settings.cleanupLevel == app.amethyst.core.settings.CleanupLevel.LIGHT,
+                onSelect = { access.onUpdateSettings { it.copy(cleanupLevel = app.amethyst.core.settings.CleanupLevel.LIGHT) } },
+            )
+            RadioRow(
+                stringResource(R.string.cleanup_level_medium),
+                stringResource(R.string.cleanup_level_medium_note),
+                selected = settings.cleanupLevel == app.amethyst.core.settings.CleanupLevel.MEDIUM,
+                onSelect = { access.onUpdateSettings { it.copy(cleanupLevel = app.amethyst.core.settings.CleanupLevel.MEDIUM) } },
+            )
             LearnMore(stringResource(R.string.cleanup_who_more))
         }
         CleanupDictionaryCard(settings, access.onUpdateSettings)

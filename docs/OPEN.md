@@ -20,6 +20,18 @@ As of 2026-10-28, after 0.12.0. Urgent things at the top, later stages at the bo
 - [ ] Device test: correction learning in WhatsApp (Android 11), the Undo notification,
       the glass tiles with the keyboard up, and a bold cleanup of a repetition-heavy
       dictation into WhatsApp and Gmail.
+- [x] **Snippets, spoken breaks, cleanup levels, insert as recognized** (2026-12-10, after
+      the Wispr Flow research): speak a snippet trigger alone and the saved text lands as
+      written (`Snippets`, Settings -> Snippets); "new line" and "new paragraph" spoken by
+      name become real breaks in the normalizer; Cleanup offers Light and Medium editing
+      levels; a History entry can insert its raw recognized text again.
+- [ ] **Command Mode on selected text** (design, not built): select text in any app, tap
+      the bubble, speak an instruction such as "make this more concise", and the selection
+      is replaced by the transformed text. Needs, in order: reading the selection (input
+      connection on Android 13+, node selection below), a transform prompt with no guard
+      (the user asked for the edit), and replacing exactly the selected range (set the
+      selection, then commit). Device testing is required before shipping; the bubble
+      quick menu gains the action only while a selection exists.
 
 ## Bugs (Fabi, 2026-11-11)
 
