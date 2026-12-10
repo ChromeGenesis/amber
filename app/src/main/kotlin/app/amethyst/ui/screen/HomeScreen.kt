@@ -146,6 +146,18 @@ fun HomeScreen(
                 icon = AmberIcons.History,
                 onClick = onOpenHistory,
             )
+            RowDivider()
+            NavRow(
+                stringResource(R.string.home_words_title),
+                if (settings.personalDictionary.isEmpty()) {
+                    stringResource(R.string.home_words_summary)
+                } else {
+                    pluralStringResource(R.plurals.dictionary_count, settings.personalDictionary.size, settings.personalDictionary.size) +
+                        " · " + stringResource(R.string.home_words_summary)
+                },
+                icon = AmberIcons.Subject,
+                onClick = onOpenCleanup,
+            )
         }
 
         TestFieldCard(testField, Modifier)
@@ -183,7 +195,7 @@ private fun OrbArea(
         DictateOrb(
             state = dictation,
             enabled = ready,
-            size = 112.dp,
+            size = 136.dp,
             onClick = {
                 if (running) {
                     onStopTest()

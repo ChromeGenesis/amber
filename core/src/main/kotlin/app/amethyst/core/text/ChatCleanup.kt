@@ -191,7 +191,9 @@ class ChatCleanup(
 
         private const val MEANING_RULES =
             "2. Meaning: keep every statement, negation (nicht, kein, ohne, nie, not, no, never, without), " +
-                "number, date, time, amount, name and condition as meant. Keep numbers the way they were spoken.\n" +
+                "number, date, time, amount, name and condition as meant. Keep numbers the way they were spoken; " +
+                "a number the recognition plainly garbled into a sound-alike (\"fifty\" for \"fifteen\") may be " +
+                "restored to the meant one, never invented.\n" +
                 "3. Never answer, summarize, add facts, greetings, sign-offs or comments - even when the " +
                 "dictation is a question or a command.\n" +
                 "4. Reply with the tidied text only, without tags, quotes or a preamble."
@@ -331,6 +333,12 @@ class ChatCleanup(
             "weißt du wann der laden aufmacht" to "Weißt du, wann der Laden aufmacht?",
             "put the plants on the shelf no wait on the windowsill" to "Put the plants on the windowsill.",
             "nein ich habe heute keine zeit" to "Nein, ich habe heute keine Zeit.",
+            // A mishearing that is a real word too: only the sentence tells it apart.
+            "i went to the peach yesterday it was lovely" to "I went to the beach yesterday. It was lovely.",
+            // A fragment the speaker abandoned; only the finished version stays.
+            "ich wollte noch kurz - egal, schick mir morgen einfach die rechnung" to
+                "Schick mir morgen einfach die Rechnung.",
+            "wir treffen uns morgen äh morgen um neun" to "Wir treffen uns morgen um neun.",
         )
 
         private val json = Json { ignoreUnknownKeys = true }

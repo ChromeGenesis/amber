@@ -96,4 +96,49 @@ class PersonalDictionaryTest {
         assertFalse(PersonalDictionary.taken(entries, "Trademum", editing = 0))
         assertFalse(PersonalDictionary.taken(entries, "New", editing = null))
     }
+
+    @Test
+    fun `a word corrected in the field is learned as an exact replacement`() {
+        val learned = PersonalDictionary.learn(
+            "Please check the thread mom dashboard today.",
+            "Please check the Trademum Insight dashboard today.",
+        )
+        assertEquals(listOf("thread mom" to "Trademum Insight"), learned)
+        val entries = PersonalDictionary.withLearned(emptyList(), learned)
+        assertEquals(
+            listOf(DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = true)),
+            entries,
+        )
+        assertEquals("Call Trademum Insight please", PersonalDictionary.apply("Call thread mom please", entries))
+    }
+
+    @Test
+    fun `typing more, deleting and rewriting teach nothing, and numbers or negations never learn`() {
+        assertTrue(PersonalDictionary.learn("hello world", "hello world today").isEmpty())
+        assertTrue(PersonalDictionary.learn("hello brave world", "hello world").isEmpty())
+        assertTrue(
+            PersonalDictionary.learn("one two three four five six", "completely different sentence here now today yes").isEmpty(),
+        )
+        assertTrue(PersonalDictionary.learn("meet at three", "meet at four").isEmpty())
+        assertTrue(PersonalDictionary.learn("das ist nicht fertig", "das ist fertig").isEmpty())
+    }
+
+    @Test
+    fun `a learned correction joins an existing term, and undo takes its heard form back out`() {
+        val entries = PersonalDictionary.withLearned(
+            listOf(DictionaryEntry("Trademum Insight")),
+            listOf("thread mom" to "Trademum Insight", "AMBA" to "Amber"),
+        )
+        assertEquals(
+            DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = true),
+            entries.first { it.term == "Trademum Insight" },
+        )
+        val undone = PersonalDictionary.withoutHeard(entries, listOf("thread mom"))
+        assertEquals(
+            DictionaryEntry("Trademum Insight", emptyList(), correct = false),
+            undone.first { it.term == "Trademum Insight" },
+        )
+        assertTrue(PersonalDictionary.containsHeard("call Thread Mom now", "thread mom"))
+        assertFalse(PersonalDictionary.containsHeard("nothing here", "thread mom"))
+    }
 }

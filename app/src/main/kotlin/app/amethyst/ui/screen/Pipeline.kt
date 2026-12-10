@@ -5,8 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -50,7 +52,10 @@ import app.amethyst.core.text.PersonalDictionary
 import app.amethyst.ui.ChevronRight
 import app.amethyst.ui.ExpandChevron
 import app.amethyst.ui.GhostButton
+import app.amethyst.ui.GlassSheen
 import app.amethyst.ui.Hint
+import app.amethyst.ui.LearnMore
+import app.amethyst.ui.liquidGlass
 import app.amethyst.ui.RadioRow
 import app.amethyst.ui.RowDivider
 import app.amethyst.ui.SectionCard
@@ -86,19 +91,21 @@ fun CleanupScreen(
     val sheet = remember { mutableStateOf(initialSheet) }
 
     SubPage(modifier) {
-        SectionCard(
-            title = stringResource(R.string.cleanup_who),
-            subtitle = stringResource(R.string.cleanup_who_subtitle),
-            learnMore = stringResource(R.string.cleanup_who_more),
-        ) {
-            RadioRow(
-                stringResource(R.string.off),
-                stringResource(R.string.cleanup_off_note),
-                selected = current == null || row == null,
-                onSelect = { access.onUpdateSettings { it.copy(cleanup = null) } },
+        // The choice stands on the page itself: a heading, then the glass tiles - no card
+        // around the tiles, so nothing is a card inside a card.
+        Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.cleanup_who), style = MaterialTheme.typography.headlineMedium, color = AmberPalette.Text)
+            Text(stringResource(R.string.cleanup_who_subtitle), style = MaterialTheme.typography.bodyMedium, color = AmberPalette.Muted)
+        }
+        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CleanupServiceList(
+                settings, access, services, inUse = current, sheet = sheet,
+                write = CleanupServices::forEveryApp,
+                offSelected = current == null || row == null,
+                onOff = { access.onUpdateSettings { it.copy(cleanup = null) } },
             )
-            CleanupServiceList(settings, access, services, inUse = current, sheet = sheet, write = CleanupServices::forEveryApp)
             CleanupLeavesPhoneHint(settings.activeEngine?.trustLevelForDisplay(), row?.engine?.trustLevelForDisplay())
+            LearnMore(stringResource(R.string.cleanup_who_more))
         }
         CleanupDictionaryCard(settings, access.onUpdateSettings)
         CleanupInstructionCard(settings, access.onUpdateSettings)
@@ -127,6 +134,12 @@ private fun CleanupDictionaryCard(
         subtitle = stringResource(R.string.dictionary_subtitle),
         learnMore = stringResource(R.string.dictionary_more),
     ) {
+        ToggleRow(
+            stringResource(R.string.dictionary_learn),
+            stringResource(R.string.dictionary_learn_note),
+            checked = settings.learnFromCorrections,
+            onChange = { on -> onUpdateSettings { it.copy(learnFromCorrections = on) } },
+        )
         if (entries.isEmpty()) Hint(stringResource(R.string.dictionary_empty))
         entries.forEachIndexed { index, entry ->
             if (index > 0) RowDivider()

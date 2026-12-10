@@ -51,10 +51,11 @@ data class AmberColors(
     companion object {
         val Dark = AmberColors(
             dark = true,
-            background = Color(0xFF0A0A0A),
-            surface = Color(0xFF161616),
-            elevated = Color(0xFF1F1F1F),
-            outline = Color(0xFF262626),
+            // Warm near-black (ember, not grey): cards sit a clear step above the page.
+            background = Color(0xFF110D0A),
+            surface = Color(0xFF1D1712),
+            elevated = Color(0xFF2A2119),
+            outline = Color(0xFF3A2E23),
             primary = Color(0xFFFFB020),
             deep = Color(0x33FFB020),
             text = Color(0xFFEDEDED),
@@ -126,9 +127,9 @@ object AmberPalette {
 }
 
 object AmberShapes {
-    val Card = RoundedCornerShape(16.dp)
-    val Inner = RoundedCornerShape(12.dp)
-    val Button = RoundedCornerShape(12.dp)
+    val Card = RoundedCornerShape(22.dp)
+    val Inner = RoundedCornerShape(16.dp)
+    val Button = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(percent = 50)
 }
 

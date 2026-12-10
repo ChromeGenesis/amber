@@ -36,6 +36,31 @@ object CleanupGuard {
     /** How short a reply may get when the speaker took something back. */
     private const val CORRECTED_LOW = 0.3
 
+    /** How many misheard numbers one reply may restore (see the swap check in [verdict]). */
+    private const val MAX_NUMBER_SWAPS = 3
+
+    /**
+     * Whether [added] reads as [dropped] misheard: single values a tired ear confuses -
+     * a unit, its ten and its teen ("fünf", "fünfzehn", "fünfzig"; "five", "fifteen",
+     * "fifty") - or a two-digit value with its digits swapped ("dreiundzwanzig" heard as
+     * "zweiunddreißig"). Multi-part numbers (phone digits, times) are never swaps.
+     */
+    private fun confusableNumbers(added: NumberGroup, dropped: NumberGroup): Boolean {
+        val a = added.whole ?: return false
+        val d = dropped.whole ?: return false
+        if (added.parts.size > 1 || dropped.parts.size > 1) return false
+        fun family(value: Long): Set<Long> = when {
+            // A ten: its unit and its teen ("fünfzig", "fünf", "fünfzehn").
+            value in 20..90 && value % 10 == 0L -> setOf(value, value / 10, value / 10 + 10)
+            value == 10L -> setOf(1, 10, 11)
+            // A teen: its unit and its ten.
+            value in 11..19 -> setOf(value % 10, value, (value % 10) * 10)
+            else -> setOf(value)
+        }
+        if (a in family(d) || d in family(a)) return true
+        return a in 10..99 && d == (a % 10) * 10 + a / 10
+    }
+
     /** Share of the reply's words that must be the dictation's own when the user's instruction may rephrase. */
     const val OWN_WORDS_WITH_INSTRUCTION = 0.4
 
@@ -74,8 +99,16 @@ object CleanupGuard {
         if (negationsAfter < negations(withoutRepeats(kept))) return Verdict.NEGATION_DROPPED
         val before = numberGroups(original)
         val after = numberGroups(cleaned)
-        if (after.any { !it.foundIn(before) }) return Verdict.NUMBER_ADDED
-        if (numberGroups(kept).any { !it.foundIn(after) }) return Verdict.NUMBER_DROPPED
+        // A misheard number restored to the meant one ("fifty" heard, "fifteen" spoken)
+        // drops one group and adds its correction. Only a sound-alike pair counts as that
+        // correction ([confusableNumbers]): "drei" becoming "vier" is not one, and neither
+        // is an unpaired addition or loss - both reject the whole reply as before.
+        val added = after.filter { !it.soft && !it.foundIn(before) }
+        val dropped = numberGroups(kept).filter { !it.soft && !it.foundIn(after) }
+        val swapped = added.isNotEmpty() && added.size == dropped.size && added.size <= MAX_NUMBER_SWAPS &&
+            added.zip(dropped).all { (a, d) -> confusableNumbers(a, d) }
+        if (added.isNotEmpty() && !swapped) return Verdict.NUMBER_ADDED
+        if (dropped.isNotEmpty() && !swapped) return Verdict.NUMBER_DROPPED
         return Verdict.OK
     }
 
@@ -95,8 +128,10 @@ object CleanupGuard {
     ): Boolean {
         val slack = if (original.length < 40) 20 else 0
         val (low, high) = when (style) {
-            WritingStyle.AS_SPOKEN, WritingStyle.CASUAL -> 0.5 to 1.5
-            WritingStyle.FORMAL -> 0.5 to 2.0
+            // 0.4 down: a stutter- and restart-heavy dictation rightly loses half its words
+            // when only the finished version stays.
+            WritingStyle.AS_SPOKEN, WritingStyle.CASUAL -> 0.4 to 1.5
+            WritingStyle.FORMAL -> 0.45 to 2.0
             WritingStyle.CONCISE -> 0.25 to 1.2
         }
         val lowest = if (corrected) minOf(low, CORRECTED_LOW) else low
@@ -116,9 +151,11 @@ object CleanupGuard {
             OWN_WORDS_WITH_INSTRUCTION
         } else {
             when (style) {
-                WritingStyle.AS_SPOKEN, WritingStyle.CASUAL -> 0.7
-                WritingStyle.FORMAL -> 0.5
-                WritingStyle.CONCISE -> 0.6
+                // 0.6 down: a reconstructed word or two per sentence is the point of the
+                // cleanup; a translation still shares almost no words with its source.
+                WritingStyle.AS_SPOKEN, WritingStyle.CASUAL -> 0.6
+                WritingStyle.FORMAL -> 0.45
+                WritingStyle.CONCISE -> 0.55
             }
         }
         val source = words(original).toSet()

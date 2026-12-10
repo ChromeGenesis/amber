@@ -1,5 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_none">Nothing matches “%1$s”.</string>
+    <string name="settings_search_results">Results</string>
+    <string name="settings_kw_recognition">whisper groq engine model voice speech to text stt microphone</string>
+    <string name="settings_kw_cleanup">prompt dictionary words own instructions misheard spellings system prompt addition glossary names</string>
+    <string name="settings_kw_bubble">floating button overlay always show size opacity</string>
+    <string name="settings_kw_voice_commands">commands open whatsapp handsfree remote</string>
+    <string name="settings_kw_app_styles">per app whatsapp gmail formal casual style instruction</string>
+    <string name="settings_kw_fallback">server fails offline local fallback rescue</string>
+    <string name="settings_kw_recording">pause silence stop automatically length filler commas</string>
+    <string name="settings_kw_inserting">typing clipboard paste field cursor capital</string>
+    <string name="settings_kw_reliability">microphone permission battery notifications background</string>
+    <string name="settings_kw_appearance">dark light theme colours colors look</string>
+    <string name="settings_kw_history">transcripts recordings past dictations</string>
+    <string name="settings_kw_statistics">words count numbers streak time saved</string>
+    <string name="settings_kw_diagnostics">log errors keyboard troubleshooting debug</string>
+    <string name="settings_kw_updates">new version download release</string>
+    <string name="settings_kw_licenses">open source apache credits</string>
+    <string name="settings_kw_introduction">setup tutorial onboard help guide</string>
     <string name="settings_recognition">Speech recognition</string>
     <string name="settings_cleanup">Cleanup</string>
     <string name="settings_bubble">Bubble</string>

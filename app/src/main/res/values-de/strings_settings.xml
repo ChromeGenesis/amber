@@ -1,5 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_search_hint">Einstellungen durchsuchen</string>
+    <string name="settings_search_none">Nichts passt zu „%1$s“.</string>
+    <string name="settings_search_results">Ergebnisse</string>
+    <string name="settings_kw_recognition">whisper groq engine modell stimme sprache text mikrofon</string>
+    <string name="settings_kw_cleanup">prompt wörterbuch wörter anweisungen falsch gehört schreibweise system-prompt zusatz begriffe namen</string>
+    <string name="settings_kw_bubble">schwebender knopf overlay immer zeigen größe deckkraft</string>
+    <string name="settings_kw_voice_commands">befehle öffnen whatsapp freihändig fernsteuerung</string>
+    <string name="settings_kw_app_styles">pro app whatsapp gmail förmlich locker stil anweisung</string>
+    <string name="settings_kw_fallback">server fällt aus offline lokal ersatz rettung</string>
+    <string name="settings_kw_recording">pause stille automatisch stoppen länge füllwörter kommata</string>
+    <string name="settings_kw_inserting">tippen zwischenablage einfügen feld cursor großschreibung</string>
+    <string name="settings_kw_reliability">mikrofon berechtigung akku benachrichtigungen hintergrund</string>
+    <string name="settings_kw_appearance">dunkel hell design farben aussehen</string>
+    <string name="settings_kw_history">transkripte aufnahmen vergangene diktate</string>
+    <string name="settings_kw_statistics">wörter zählen zahlen serie zeit gespart</string>
+    <string name="settings_kw_diagnostics">protokoll fehler tastatur fehlersuche debug</string>
+    <string name="settings_kw_updates">neue version herunterladen release</string>
+    <string name="settings_kw_licenses">open source apache credits quellen</string>
+    <string name="settings_kw_introduction">einrichtung einführung hilfe anleitung onboarding</string>
     <string name="settings_recognition">Spracherkennung</string>
     <string name="settings_cleanup">Bereinigung</string>
     <string name="settings_bubble">Bubble</string>

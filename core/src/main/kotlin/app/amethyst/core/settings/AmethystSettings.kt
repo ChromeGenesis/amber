@@ -275,6 +275,8 @@ data class AmethystSettings(
      * replacements after it. See [app.amethyst.core.text.PersonalDictionary].
      */
     val personalDictionary: List<DictionaryEntry> = app.amethyst.core.text.PersonalDefaults.DICTIONARY,
+    /** Learn from corrections typed into the field a dictation went into. Off skips the watcher. */
+    val learnFromCorrections: Boolean = true,
     /** Who takes a recording the engine's server could not; see [app.amethyst.core.engine.Fallback]. */
     val fallback: FallbackSettings = FallbackSettings(),
     /** Whether the introduction ran; a fresh install starts without, see [SettingsCodec.migrate]. */

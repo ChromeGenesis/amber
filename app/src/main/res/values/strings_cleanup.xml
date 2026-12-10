@@ -130,4 +130,19 @@
     <string name="dictionary_full">The dictionary holds %1$d words.</string>
     <string name="dictionary_fixes">fixes %1$s</string>
     <string name="dictionary_hears">also heard as %1$s</string>
+    <string name="dictionary_learn">Learn from my corrections</string>
+    <string name="dictionary_learn_note">Right after a dictation: a word you fix in the field becomes an entry here - with a short Undo if you change your mind.</string>
+    <string name="learned_title">Learned a correction</string>
+    <string name="learned_entry">%1$s → %2$s</string>
+    <string name="learned_undo">Undo</string>
+    <plurals name="learned_more">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
+    <string name="learned_channel_name">Dictionary</string>
+    <string name="learned_channel_description">Corrections Amber learned from words you fixed after dictating.</string>
+    <plurals name="dictionary_count">
+        <item quantity="one">%d word learned</item>
+        <item quantity="other">%d words learned</item>
+    </plurals>
 </resources>

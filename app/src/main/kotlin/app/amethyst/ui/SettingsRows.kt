@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,8 +66,8 @@ import app.amethyst.ui.theme.AmberShapes
 internal val PageGutter = 16.dp
 
 /** Space between a group's edge and what is in it; labels and notes line up with it. */
-private val Inset = 16.dp
-private val TileSize = 36.dp
+private val Inset = 20.dp
+private val TileSize = 42.dp
 
 /** Where a row's text starts behind a leading tile or app icon - and where its divider starts. */
 private val TextStart = Inset + TileSize + Inset
@@ -99,8 +100,7 @@ fun SettingsGroup(
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(AmberShapes.Card)
-                .background(AmberPalette.Surface),
+                .liquidGlass(shape = AmberShapes.Card),
             content = content,
         )
         if (learnMore != null) LearnMore(learnMore)
@@ -153,7 +153,7 @@ fun NavRow(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 68.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = Inset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -163,8 +163,8 @@ fun NavRow(
             leading != null -> leading()
             icon != null -> IconTile(icon)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (summary != null) {
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = summaryColor, maxLines = summaryMaxLines, overflow = TextOverflow.Ellipsis)
             }
@@ -180,11 +180,11 @@ fun IconTile(icon: ImageVector) {
     Box(
         Modifier
             .size(TileSize)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(13.dp))
             .background(AmberPalette.Deep),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = AmberPalette.Primary, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = AmberPalette.Primary, modifier = Modifier.size(23.dp))
     }
 }
 

@@ -18,6 +18,7 @@ import app.amethyst.R
 import app.amethyst.core.bubble.TextFieldKind
 import app.amethyst.core.insert.Clipboard
 import app.amethyst.core.insert.EditableTarget
+import app.amethyst.core.insert.FieldText
 import app.amethyst.core.insert.InsertionEngine
 import app.amethyst.core.insert.InsertionOutcome
 import app.amethyst.core.insert.InputTarget
@@ -323,12 +324,15 @@ class TextInserter(
         /**
          * An empty field reports null text, which must read as "" and not as unreadable -
          * otherwise dictation would never work into an empty field. And a field showing its
-         * placeholder reports that placeholder as its text, which must not be spliced onto.
+         * placeholder reports that placeholder as its text, which must not be spliced onto -
+         * whether it says so or only hands out its hint ([FieldText.contents]), or, below
+         * Android 13, hands out "Nachricht" with no cursor offers at all ([placeholderAsText]).
          */
-        private fun currentText(): String = when {
-            node.isShowingHintText -> ""
-            else -> node.text?.toString().orEmpty()
-        }
+        private fun currentText(): String = FieldText.contents(
+            node.text, node.hintText, node.isShowingHintText,
+            node.textSelectionStart, node.textSelectionEnd,
+            editorEmpty = placeholderAsText(node).takeIf { it },
+        )
     }
 
     /**
@@ -372,6 +376,17 @@ class TextInserter(
 
         /** ClipDescription.EXTRA_IS_SENSITIVE (API 33); honoured by name on earlier versions too. */
         private const val SENSITIVE_EXTRA = "android.content.extra.IS_SENSITIVE"
+
+        /**
+         * Whether [node] hands out a placeholder as its text, told by what it offers on that
+         * text ([FieldText.placeholderAsText]) - for where no editor can be asked.
+         */
+        fun placeholderAsText(node: AccessibilityNodeInfo): Boolean =
+            FieldText.placeholderAsText(
+                node.className, node.text, node.hintText, node.textSelectionStart, node.textSelectionEnd,
+                offersSelection = node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_SELECTION },
+                offersCharacterLocation = AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY in node.availableExtraData,
+            )
 
         /**
          * The input the service's input method is bound to, if input has started - only

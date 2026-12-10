@@ -1,14 +1,21 @@
 package app.amethyst.ui.screen
 
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,6 +79,8 @@ import app.amethyst.ui.AmberIcons
 import app.amethyst.ui.ChevronRight
 import app.amethyst.ui.ConnectionTester
 import app.amethyst.ui.GhostButton
+import app.amethyst.ui.GlassSheen
+import app.amethyst.ui.liquidGlass
 import app.amethyst.ui.GroupLabel
 import app.amethyst.ui.Hint
 import app.amethyst.ui.PrimaryButton
@@ -145,12 +154,33 @@ internal fun CleanupServiceList(
     sheet: MutableState<ServiceSheet?>,
     write: (AmethystSettings, ServiceSetup) -> AmethystSettings,
     onWritten: (AmethystSettings) -> Unit = {},
+    /** Off as the grid's first tile, where the page owns the off choice (the Cleanup page). */
+    offSelected: Boolean = false,
+    onOff: (() -> Unit)? = null,
 ) {
     val rows = services.rows
     // A key's test takes a moment: Use goes by the settings as they are when it ends.
     val latest by rememberUpdatedState(settings)
-    rows.forEach { row -> ServiceLine(row, inUse) { sheet.value = ServiceSheet.Of(row.id) } }
-    AddServerLine { sheet.value = ServiceSheet.NewServer() }
+    // Glass tiles directly on the page ground, two across, one size: no card around them.
+    // The choice reads at a glance, the chosen one in amber glass.
+    val ids = (if (onOff != null) listOf(OFF_ID) else emptyList()) + rows.map { row -> row.id } + ADD_SERVER_ID
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ids.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { id ->
+                    when (id) {
+                        OFF_ID -> OffTile(offSelected, Modifier.weight(1f)) { onOff?.invoke() }
+                        ADD_SERVER_ID -> AddServerTile(Modifier.weight(1f)) { sheet.value = ServiceSheet.NewServer() }
+                        else -> {
+                            val row = rows.first { it.id == id }
+                            ServiceTile(row, inUse, Modifier.weight(1f)) { sheet.value = ServiceSheet.Of(row.id) }
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
 
     val open = sheet.value ?: return
     // The row as last seen: Use gives a new service its server, and with it another id, while
@@ -222,59 +252,174 @@ internal fun ServiceRow.stateWords(): String = stringResource(
     },
 )
 
+private const val ADD_SERVER_ID = "__add_server__"
+private const val OFF_ID = "__off__"
+
+/** Every picker tile has this height: the grid's shapes line up, chosen or not. */
+private val TILE_HEIGHT = 112.dp
+private val TILE_SHAPE = RoundedCornerShape(24.dp)
+
+/** One service as a glass tile: monogram, name, one status line - its model when chosen. */
 @Composable
-private fun ServiceLine(row: ServiceRow, inUse: CleanupChoice?, onClick: () -> Unit) {
+private fun ServiceTile(row: ServiceRow, inUse: CleanupChoice?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val chosen = inUse?.takeIf { row.engine != null && it.engineId == row.engine?.id }
-    val ready = row.state == ServiceState.READY
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(AmberShapes.Inner)
-            .selectable(selected = chosen != null, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    val name = row.name()
+    Box(
+        modifier
+            .height(TILE_HEIGHT)
+            .liquidGlass(selected = chosen != null, shape = TILE_SHAPE)
+            .selectable(selected = chosen != null, role = Role.RadioButton, onClick = onClick),
     ) {
-        RadioButton(
-            selected = chosen != null,
-            onClick = null,
-            colors = RadioButtonDefaults.colors(selectedColor = AmberPalette.Primary, unselectedColor = AmberPalette.Outline),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(row.name(), style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text)
-            // The one in use says its model; the others how far they are from being used.
+        GlassSheen(Modifier.fillMaxSize())
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Monogram(name, chosen != null)
+                Spacer(Modifier.weight(1f))
+                SelectedDot(chosen != null)
+            }
+            Text(
+                name,
+                style = MaterialTheme.typography.titleSmall,
+                color = AmberPalette.Text,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            // The one line under the name: the chosen tile names its model, the others
+            // say where their text goes and how far they are from being used.
             if (chosen != null) {
                 val model = row.provider.cleanupModel(chosen.model)
-                Hint(model?.label ?: chosen.model, AmberPalette.Primary)
-                // What the model is like and costs, so the choice reads without opening the sheet.
-                model?.note?.takeIf { it.isNotBlank() }?.let { Hint(catalog(it)) }
-                if (ready) TrustBadge(row.trust()) else Hint(row.stateWords(), AmberPalette.Error)
+                Text(
+                    model?.label ?: chosen.model,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AmberPalette.Primary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
             } else {
                 TrustBadge(row.trust(), detail = row.stateWords())
             }
         }
-        ChevronRight()
+    }
+}
+
+/** Off, as a tile of the grid like every service: a disc with a cross, its note under the name. */
+@Composable
+private fun OffTile(selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .height(TILE_HEIGHT)
+            .liquidGlass(selected = selected, shape = TILE_SHAPE)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+    ) {
+        GlassSheen(Modifier.fillMaxSize())
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).background(if (selected) AmberPalette.Primary else AmberPalette.Deep),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(AmberIcons.Close, contentDescription = null, tint = if (selected) AmberPalette.Background else AmberPalette.Primary, modifier = Modifier.size(17.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                SelectedDot(selected)
+            }
+            Text(
+                stringResource(R.string.off),
+                style = MaterialTheme.typography.titleSmall,
+                color = AmberPalette.Text,
+                maxLines = 1,
+            )
+            Text(
+                stringResource(R.string.cleanup_off_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = AmberPalette.Muted,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
 @Composable
-private fun AddServerLine(onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(AmberShapes.Inner)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+private fun AddServerTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .height(TILE_HEIGHT)
+            .liquidGlass(shape = TILE_SHAPE)
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
-        // As wide as a row's radio mark, so the names line up.
-        Icon(AmberIcons.Add, contentDescription = null, tint = AmberPalette.Primary, modifier = Modifier.size(24.dp).padding(2.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(R.string.cleanup_add_server), style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text)
-            Hint(stringResource(R.string.cleanup_add_server_note))
+        GlassSheen(Modifier.fillMaxSize())
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(AmberPalette.Deep),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AmberIcons.Add, contentDescription = null, tint = AmberPalette.Primary, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                stringResource(R.string.cleanup_add_server),
+                style = MaterialTheme.typography.titleSmall,
+                color = AmberPalette.Text,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Text(
+                stringResource(R.string.cleanup_add_server_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = AmberPalette.Muted,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
         }
-        ChevronRight()
+    }
+}
+
+/** A name's first letter in a glass disc - amber when chosen, quiet otherwise. */
+@Composable
+private fun Monogram(name: String, chosen: Boolean) {
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (chosen) AmberPalette.Primary else AmberPalette.Deep),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            name.trim().firstOrNull()?.uppercase() ?: "?",
+            style = MaterialTheme.typography.titleSmall,
+            color = if (chosen) AmberPalette.Background else AmberPalette.Primary,
+        )
+    }
+}
+
+/** Whether this tile is the chosen one: a filled amber dot in a ring. */
+@Composable
+private fun SelectedDot(selected: Boolean) {
+    Box(
+        Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .border(2.dp, if (selected) AmberPalette.Primary else AmberPalette.Outline, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(AmberPalette.Primary))
+        }
     }
 }
 

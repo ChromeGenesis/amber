@@ -5,7 +5,7 @@
     <string name="accessibility_summary">Bubble zum Diktieren und Einfügen von Text in jeder App</string>
     <!-- The current English text (values/strings.xml), without voice commands: they are out
          of the build. With them back, their part returns here too. -->
-    <string name="accessibility_description">Amber nutzt diesen Dienst, um die Diktier-Bubble zu zeigen und dein Diktat in das Feld zu schreiben, in dem du gerade schreibst. Dafür liest er, welche App vorne ist und ob ein Textfeld den Fokus hat (um die Bubble zu zeigen oder auszublenden), wo die Tastatur ist (damit die Bubble nicht auf den Tasten liegt) und - nur beim Einfügen eines Diktats - den Text, der schon in diesem Feld steht, damit die neuen Wörter am Cursor passen. Nichts davon wird gespeichert oder irgendwohin gesendet: Nur deine Aufnahme geht an die Spracherkennung, die du gewählt hast, und mit Bereinigung ihr Text an die Bereinigung, die du gewählt hast. Direkt nachdem du etwas eingeschaltet hast, wofür Amber dich in die Android-Einstellungen geschickt hat - diesen Dienst oder Akkunutzung ohne Einschränkungen -, holt er Amber wieder nach vorne. Darüber hinaus tippt, wischt oder handelt er nie für dich.</string>
+    <string name="accessibility_description">Amber nutzt diesen Dienst, um die Diktier-Bubble zu zeigen und dein Diktat in das Feld zu schreiben, in dem du gerade schreibst. Dafür liest er, welche App vorne ist und ob ein Textfeld den Fokus hat (um die Bubble zu zeigen oder auszublenden), wo die Tastatur ist (damit die Bubble nicht auf den Tasten liegt) und - nur beim Einfügen eines Diktats - den Text, der schon in diesem Feld steht, damit die neuen Wörter am Cursor passen. Direkt nach einem Diktat bemerkt er außerdem ein Wort, das du in demselben Feld korrigierst, und lernt es für dein Wörterbuch, damit dasselbe Wort nicht wieder falsch gehört wird; das bleibt auf deinem Handy, steht unter Einstellungen \u2192 Bereinigung und lässt sich dort ausschalten. Nichts davon wird irgendwohin gesendet, und nur das Wörterbuch wird gespeichert: Nur deine Aufnahme geht an die Spracherkennung, die du gewählt hast, und mit Bereinigung ihr Text an die Bereinigung, die du gewählt hast. Direkt nachdem du etwas eingeschaltet hast, wofür Amber dich in die Android-Einstellungen geschickt hat - diesen Dienst oder Akkunutzung ohne Einschränkungen -, holt er Amber wieder nach vorne. Darüber hinaus tippt, wischt oder handelt er nie für dich.</string>
 
     <string name="notification_channel_name">Amber bereit</string>
     <string name="notification_channel_description">Hält das Mikrofon für die Diktier-Bubble bereit</string>
@@ -67,6 +67,10 @@
     <string name="history_pending">%1$d wartend</string>
     <string name="history_retention">Behalten: %1$d Tage, %2$d Einträge oder %3$s; älteste zuerst. Wartende bleiben.</string>
     <string name="history_play_failed">Aufnahme konnte nicht abgespielt werden.</string>
+    <string name="history_search_hint">Diktate durchsuchen</string>
+    <string name="history_search_none">Kein Diktat passt zu \u201e%1$s\u201c.</string>
+    <string name="history_show_raw">Wie erkannt anzeigen</string>
+    <string name="history_hide_raw">Nur bereinigt anzeigen</string>
     <string name="history_status_saved">gespeichert</string>
     <string name="history_status_inserted">eingefügt</string>
     <string name="history_status_copied">kopiert</string>

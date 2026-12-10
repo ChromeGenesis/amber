@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,8 +34,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -44,14 +49,74 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.amethyst.core.privacy.TrustLevel
 import app.amethyst.ui.theme.AmberPalette
+import app.amethyst.ui.theme.LocalAmberColors
 import app.amethyst.ui.theme.AmberShapes
 import app.amethyst.ui.theme.badgeColor
 import app.amethyst.ui.theme.badgeLabel
 
 /** Quick, plain transitions everywhere: nothing on screen bounces or overshoots. */
 internal const val FAST_MS = 150
+
+/**
+ * Liquid glass, Amber's way: a translucent tint over the page ground, light pooled along
+ * the top edge and a bright rim that fades around the sides - the surface is glass first,
+ * a card second. [selected] warms it toward amber. No real backdrop blur: on a phone
+ * that costs battery on every frame, and the translucent gradient over the warm ground
+ * reads the same at rest. Corner speculars are drawn by the caller where it wants one
+ * ([GlassSheen]).
+ */
+@Composable
+fun Modifier.liquidGlass(selected: Boolean = false, shape: Shape = AmberShapes.Inner): Modifier = composed {
+    val dark = LocalAmberColors.current.dark
+    val top = when {
+        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.22f else 0.18f)
+        dark -> Color.White.copy(alpha = 0.085f)
+        else -> Color.White.copy(alpha = 0.62f)
+    }
+    val bottom = when {
+        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.08f else 0.07f)
+        dark -> Color.White.copy(alpha = 0.03f)
+        else -> Color.White.copy(alpha = 0.34f)
+    }
+    val rimTop = if (dark) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.85f)
+    val rimBottom = if (selected) {
+        AmberPalette.Flame.copy(alpha = 0.55f)
+    } else if (dark) {
+        Color.White.copy(alpha = 0.05f)
+    } else {
+        AmberPalette.Outline.copy(alpha = 0.6f)
+    }
+    shadow(8.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(top, bottom)))
+        .border(
+            1.2.dp,
+            Brush.linearGradient(listOf(rimTop, Color.Transparent, rimBottom)),
+            shape,
+        )
+}
+
+/** The pool of light along a glass surface's top-left corner. Drawn over the glass, under its content. */
+@Composable
+fun GlassSheen(modifier: Modifier = Modifier) {
+    val dark = LocalAmberColors.current.dark
+    val sheen = Color.White.copy(alpha = if (dark) 0.10f else 0.45f)
+    Canvas(modifier) {
+        val radius = size.minDimension * 1.4f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(sheen, Color.Transparent),
+                center = Offset(size.width * 0.18f, -size.height * 0.25f),
+                radius = radius,
+            ),
+            radius = radius,
+            center = Offset(size.width * 0.18f, -size.height * 0.25f),
+        )
+    }
+}
 
 @Composable
 fun StatusRow(
@@ -329,7 +394,12 @@ fun GroupLabel(text: String, modifier: Modifier = Modifier, trailing: (@Composab
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
+        // Sentence case, semibold: a heading to read, not a shout.
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 14.sp),
+            color = AmberPalette.Text,
+        )
         trailing?.invoke(this)
     }
 }

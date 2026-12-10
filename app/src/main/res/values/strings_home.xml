@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_no_engine">No speech recognition selected</string>
+    <string name="home_words_title">Your words</string>
+    <string name="home_words_summary">Dictionary, your instructions and the system prompt</string>
     <string name="home_own_cleanup">Own cleanup model</string>
     <string name="home_own_cleanup_in">In %1$s</string>
     <string name="home_own_recognition">Own speech recognition</string>

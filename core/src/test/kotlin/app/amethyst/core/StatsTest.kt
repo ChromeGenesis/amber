@@ -93,8 +93,8 @@ class StatsTest {
         val tinfoil = "https://inference.tinfoil.sh/v1"
         // Local recognition, Tinfoil cleanup: the cleanup still costs.
         val cleanupOnly = assertNotNull(ServerCost.microUsd(null, null, 60_000, 400, tinfoil, "deepseek-v4-1-flash"))
-        // The prompt and its worked examples are most of what goes in: ~700 tokens.
-        assertTrue(cleanupOnly in 550..800, "about \$0.0007 for 400 characters, got $cleanupOnly")
+        // The prompt and its worked examples are most of what goes in: ~850 tokens.
+        assertTrue(cleanupOnly in 550..1000, "about \$0.0009 for 400 characters, got $cleanupOnly")
         // Groq recognizes, Tinfoil cleans up: each at its own price.
         val speechOnly = assertNotNull(ServerCost.microUsd(groq, "whisper-large-v3-turbo", 60_000, 400, null, null))
         val both = assertNotNull(ServerCost.microUsd(groq, "whisper-large-v3-turbo", 60_000, 400, tinfoil, "deepseek-v4-1-flash"))

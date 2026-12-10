@@ -154,6 +154,17 @@ class CleanupGuardTest {
     }
 
     @Test
+    fun `a misheard number restored to its sound-alike is a correction, not an addition`() {
+        // "fifty" heard for "fifteen" spoken (and the German pair): one group dropped, its
+        // sound-alike added - the reconstruction the prompt now asks for.
+        assertEquals(Verdict.OK, verdict("fifty people came", "15 people came."))
+        assertEquals(Verdict.OK, verdict("das kostet fünfzig euro", "Das kostet 15 Euro."))
+        assertEquals(Verdict.OK, verdict("wir treffen uns um fünfzehn uhr", "Wir treffen uns um fünf Uhr."))
+        // No sound-alike, no swap: three becoming four stays a rejection.
+        assertEquals(Verdict.NUMBER_ADDED, verdict("wir treffen uns um drei", "Wir treffen uns um vier."))
+    }
+
+    @Test
     fun `numbers may come back as digits`() {
         assertEquals(Verdict.OK, verdict("wir treffen uns um zehn in raum drei", "Wir treffen uns um 10 in Raum 3."))
         assertEquals(Verdict.OK, verdict("am vierzehnten um halb drei in raum zweihundertvier", "Am 14. um halb drei in Raum 204."))

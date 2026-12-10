@@ -2,6 +2,25 @@
 
 As of 2026-10-28, after 0.12.0. Urgent things at the top, later stages at the bottom.
 
+## 2026-12-10: learned dictionary, settings search, glass cleanup picker
+
+- [x] **Corrections typed after a dictation are learned** (`PersonalDictionary.learn` +
+      `LearnWatcher`): a word fixed in the field within ten minutes becomes an exact
+      replacement entry, announced with a ten-second Undo notification. Switch in
+      Settings -> Cleanup. The accessibility disclosure names the new event.
+- [x] **Settings search and History search**: rows findable by title and keywords
+      (including behind Advanced); History filters by text and can show a dictation as
+      recognized.
+- [x] **Cleanup services as liquid-glass tiles**: the picker is a two-column glass grid
+      (chosen service in amber glass, model and cost on its tile) over glass cards.
+- [x] **Upstream 0.36.2 placeholder fix, partly**: `FieldText.contents` +
+      `placeholderAsText` ported, so an empty WhatsApp field below Android 13 no longer
+      gets its placeholder spliced in front. The rest of that upstream commit needs the
+      editor-window machinery this fork does not have; not ported.
+- [ ] Device test: correction learning in WhatsApp (Android 11), the Undo notification,
+      the glass tiles with the keyboard up, and a bold cleanup of a repetition-heavy
+      dictation into WhatsApp and Gmail.
+
 ## Bugs (Fabi, 2026-11-11)
 
 - [x] **Setup step 5 of 9 (cleanup) offers only Off or Tinfoil**: no way to enter a key for

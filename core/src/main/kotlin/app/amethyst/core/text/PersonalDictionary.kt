@@ -143,6 +143,131 @@ object PersonalDictionary {
         return merged.values.toList()
     }
 
+    // --- Learning from a correction typed after a dictation ------------------------------
+    //
+    // A word the user replaces in the field right after dictating ("thread mom" ->
+    // "Trademum Insight") is a spelling the recognizer really wrote wrong, so it is
+    // learned as an exact replacement ([DictionaryEntry.correct]). [learn] is deliberately
+    // narrow: word-for-word replacements (one to three words becoming one to three other
+    // words) between the words both texts share. Pure typing, deletions and rewrites
+    // teach nothing, and neither do numbers or negations - those are meaning, not spelling.
+
+    /** Corrections in [after] against [before], as (heard, preferred) pairs. */
+    fun learn(before: String, after: String): List<Pair<String, String>> {
+        val a = words(before)
+        val b = words(after)
+        if (a.isEmpty() || b.isEmpty() || a.size > MAX_LEARN_WORDS || b.size > MAX_LEARN_WORDS) return emptyList()
+        val anchors = lcs(a.map { it.lowercase() }, b.map { it.lowercase() })
+        val learned = mutableListOf<Pair<String, String>>()
+        var changed = 0
+        var prevA = 0
+        var prevB = 0
+        fun segment(untilA: Int, untilB: Int) {
+            val gone = a.subList(prevA, untilA)
+            val came = b.subList(prevB, untilB)
+            if (gone.isEmpty() || came.isEmpty()) return
+            changed += gone.size
+            if (gone.size > 3 || came.size > 3) return
+            if (gone.any(::risky) || came.any(::risky)) return
+            val heard = gone.joinToString(" ")
+            val preferred = came.joinToString(" ")
+            if (heard.length < 3 || heard.equals(preferred, ignoreCase = true)) return
+            learned += heard to preferred
+        }
+        anchors.forEach { (i, j) ->
+            segment(i, j)
+            prevA = i + 1
+            prevB = j + 1
+        }
+        segment(a.size, b.size)
+        // A rewrite, not a correction: many words changed, in a longer text. One to three
+        // changed words always count - in a short dictation that is half of it, rightly.
+        if (changed > 3 && changed * 5 > a.size * 2) return emptyList()
+        return learned
+    }
+
+    /**
+     * [entries] with corrections the user actually typed merged in: the preferred form is
+     * the term (its heard form added, exact replacement on), stored through [sanitized].
+     */
+    fun withLearned(entries: List<DictionaryEntry>, learned: List<Pair<String, String>>): List<DictionaryEntry> {
+        var next = entries
+        for ((heardRaw, preferredRaw) in learned) {
+            val heard = heardForms(DictionaryEntry(term = preferredRaw, heard = listOf(heardRaw))).firstOrNull() ?: continue
+            val term = preferredRaw.trim().take(MAX_CHARS)
+            val at = next.indexOfFirst { it.term.trim().equals(term, ignoreCase = true) }
+            next = if (at >= 0) {
+                next.toMutableList().apply {
+                    val old = this[at]
+                    this[at] = old.copy(
+                        heard = (old.heard + heard).distinctBy { it.lowercase() },
+                        correct = true,
+                    )
+                }
+            } else {
+                next + DictionaryEntry(term = term, heard = listOf(heard), correct = true)
+            }
+        }
+        return sanitized(next)
+    }
+
+    /** [entries] with the given heard forms taken back out (the undo of a learned batch). */
+    fun withoutHeard(entries: List<DictionaryEntry>, heardPhrases: Collection<String>): List<DictionaryEntry> {
+        val drop = heardPhrases.map { it.lowercase() }.toSet()
+        return entries.map { entry ->
+            val kept = entry.heard.filterNot { it.lowercase() in drop }
+            entry.copy(heard = kept, correct = entry.correct && kept.isNotEmpty())
+        }
+    }
+
+    /** Whether [text] still contains what was [heard] - the field-edit watcher asks this of its fragment. */
+    fun containsHeard(text: String, heard: String): Boolean {
+        if (heard.isBlank()) return false
+        return Regex(phrase(heard), RegexOption.IGNORE_CASE).containsMatchIn(text)
+    }
+
+    /** Words never learned from or to: digits, number words and negations are meaning, not spelling. */
+    private fun risky(word: String): Boolean {
+        val w = word.lowercase()
+        return w.any(Char::isDigit) || w in RISKY_WORDS || CleanupGuard.numberWord(w.trimEnd('…', '.', ',')) != null
+    }
+
+    private val RISKY_WORDS = setOf(
+        "nicht", "kein", "keine", "keinen", "keinem", "keiner", "keines", "nie", "niemals", "ohne", "nichts",
+        "weder", "not", "no", "never", "without", "nothing", "none", "cannot", "n't",
+    )
+
+    private const val MAX_LEARN_WORDS = 2_000
+
+    private val WORD = Regex("[\\p{L}\\p{N}]+(?:['’\\-][\\p{L}\\p{N}]+)*")
+
+    private fun words(text: String): List<String> = WORD.findAll(text).map { it.value }.toList()
+
+    /** Word pairs (index in [a], index in [b]) of a longest common subsequence. */
+    private fun lcs(a: List<String>, b: List<String>): List<Pair<Int, Int>> {
+        val dp = Array(a.size + 1) { IntArray(b.size + 1) }
+        for (i in a.indices.reversed()) {
+            for (j in b.indices.reversed()) {
+                dp[i][j] = if (a[i] == b[j]) dp[i + 1][j + 1] + 1 else maxOf(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+        val pairs = mutableListOf<Pair<Int, Int>>()
+        var i = 0
+        var j = 0
+        while (i < a.size && j < b.size) {
+            when {
+                a[i] == b[j] -> {
+                    pairs += i to j
+                    i++
+                    j++
+                }
+                dp[i + 1][j] >= dp[i][j + 1] -> i++
+                else -> j++
+            }
+        }
+        return pairs
+    }
+
     /** [term] already taken by another entry (case-insensitive), for the editor's check. */
     fun taken(entries: List<DictionaryEntry>, term: String, editing: Int?): Boolean {
         val wanted = term.trim().lowercase()

@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -119,6 +120,7 @@ fun SettingsScreen(
     val commandsWithoutBubble = settings.commandsEnabled && !settings.bubble.enabled
     val updateAvailable = releaseChannel?.let { UpdatePolicy.available(it, settings.updates, version) } != null
     var choosingTheme by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
 
     @Composable
     fun ItemRow(item: SettingsItem) = when (item) {
@@ -164,13 +166,91 @@ fun SettingsScreen(
         SettingsItem.CLEANUP_INSTRUCTION, SettingsItem.APP_RECOGNITION, SettingsItem.QUICK_MENU -> Unit
     }
 
+    // What a row is findable by: its title in the phone's language, plus the keywords
+    // its own string resource lists ("prompt", "dictionary", "dark", ...). Matching
+    // ignores the simple/advanced split: searching is how buried rows are found.
+    @Composable
+    fun searchText(item: SettingsItem): String {
+        val title = when (item) {
+            SettingsItem.RECOGNITION -> stringResource(R.string.settings_recognition)
+            SettingsItem.CLEANUP -> stringResource(R.string.settings_cleanup)
+            SettingsItem.BUBBLE -> stringResource(R.string.settings_bubble)
+            SettingsItem.VOICE_COMMANDS -> stringResource(R.string.settings_voice_commands)
+            SettingsItem.APP_STYLES -> stringResource(R.string.settings_app_styles)
+            SettingsItem.FALLBACK -> stringResource(R.string.settings_fallback)
+            SettingsItem.RECORDING -> stringResource(R.string.settings_recording)
+            SettingsItem.INSERTING -> stringResource(R.string.settings_inserting)
+            SettingsItem.RELIABILITY -> stringResource(R.string.settings_reliability)
+            SettingsItem.APPEARANCE -> stringResource(R.string.settings_appearance)
+            SettingsItem.HISTORY -> stringResource(R.string.settings_history)
+            SettingsItem.STATISTICS -> stringResource(R.string.settings_statistics)
+            SettingsItem.DIAGNOSTICS -> stringResource(R.string.settings_diagnostics)
+            SettingsItem.UPDATES -> stringResource(R.string.settings_updates)
+            SettingsItem.LICENSES -> stringResource(R.string.settings_licenses)
+            SettingsItem.INTRODUCTION -> stringResource(R.string.settings_introduction)
+            SettingsItem.CLEANUP_INSTRUCTION, SettingsItem.APP_RECOGNITION, SettingsItem.QUICK_MENU -> ""
+        }
+        val keywords = when (item) {
+            SettingsItem.RECOGNITION -> stringResource(R.string.settings_kw_recognition)
+            SettingsItem.CLEANUP -> stringResource(R.string.settings_kw_cleanup)
+            SettingsItem.BUBBLE -> stringResource(R.string.settings_kw_bubble)
+            SettingsItem.VOICE_COMMANDS -> stringResource(R.string.settings_kw_voice_commands)
+            SettingsItem.APP_STYLES -> stringResource(R.string.settings_kw_app_styles)
+            SettingsItem.FALLBACK -> stringResource(R.string.settings_kw_fallback)
+            SettingsItem.RECORDING -> stringResource(R.string.settings_kw_recording)
+            SettingsItem.INSERTING -> stringResource(R.string.settings_kw_inserting)
+            SettingsItem.RELIABILITY -> stringResource(R.string.settings_kw_reliability)
+            SettingsItem.APPEARANCE -> stringResource(R.string.settings_kw_appearance)
+            SettingsItem.HISTORY -> stringResource(R.string.settings_kw_history)
+            SettingsItem.STATISTICS -> stringResource(R.string.settings_kw_statistics)
+            SettingsItem.DIAGNOSTICS -> stringResource(R.string.settings_kw_diagnostics)
+            SettingsItem.UPDATES -> stringResource(R.string.settings_kw_updates)
+            SettingsItem.LICENSES -> stringResource(R.string.settings_kw_licenses)
+            SettingsItem.INTRODUCTION -> stringResource(R.string.settings_kw_introduction)
+            SettingsItem.CLEANUP_INSTRUCTION, SettingsItem.APP_RECOGNITION, SettingsItem.QUICK_MENU -> ""
+        }
+        return "$title $keywords"
+    }
+
     SubPage(modifier) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text(stringResource(R.string.settings_search_hint)) },
+            singleLine = true,
+            shape = AmberShapes.Inner,
+            colors = fieldColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val searching = query.isNotBlank()
+        if (searching) {
+            val needle = query.trim().lowercase()
+            val matches = SettingsItem.entries.filter { item ->
+                item.group != null &&
+                    SettingsLayout.shows(item, advanced = true) &&
+                    needle.split(Regex("\\s+")).all { word -> searchText(item).lowercase().contains(word) }
+            }
+            SettingsGroup(label = stringResource(R.string.settings_search_results)) {
+                if (matches.isEmpty()) {
+                    Text(
+                        stringResource(R.string.settings_search_none, query.trim()),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AmberPalette.Muted,
+                        modifier = Modifier.padding(20.dp),
+                    )
+                }
+                matches.forEachIndexed { i, item ->
+                    if (i > 0) RowDivider()
+                    ItemRow(item)
+                }
+            }
+        }
         // What needs a look, before everything else and in both views; nothing open, no row.
-        attention?.let { AttentionRow(it, onOpen) }
+        if (!searching) attention?.let { AttentionRow(it, onOpen) }
         var switchShown = false
         // The row on top says what is open, so the switch only says what it holds.
         val advancedSwitch: @Composable () -> Unit = { AdvancedSwitch(advanced, reliabilityOpen = 0, onAdvancedChange) }
-        SettingsLayout.groups(advanced).forEach { group ->
+        if (!searching) SettingsLayout.groups(advanced).forEach { group ->
             // The switch sits right above what it shows, or where that would be.
             if (!switchShown && group.kind >= SettingsGroupKind.ADVANCED) {
                 advancedSwitch()
@@ -190,9 +270,9 @@ fun SettingsScreen(
                 }
             }
         }
-        if (!switchShown) advancedSwitch()
+        if (!searching && !switchShown) advancedSwitch()
 
-        Text(
+        if (!searching) Text(
             stringResource(R.string.settings_version, version),
             style = MaterialTheme.typography.labelSmall,
             color = AmberPalette.Muted,

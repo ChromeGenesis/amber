@@ -130,4 +130,19 @@
     <string name="dictionary_full">Das Wörterbuch fasst %1$d Wörter.</string>
     <string name="dictionary_fixes">ersetzt %1$s</string>
     <string name="dictionary_hears">auch gehört als %1$s</string>
+    <string name="dictionary_learn">Aus meinen Korrekturen lernen</string>
+    <string name="dictionary_learn_note">Direkt nach einem Diktat: Ein Wort, das du im Feld korrigierst, wird hier zum Eintrag – mit kurzem Rückgängig, falls du es dir anders überlegst.</string>
+    <string name="learned_title">Korrektur gelernt</string>
+    <string name="learned_entry">%1$s → %2$s</string>
+    <string name="learned_undo">Rückgängig</string>
+    <plurals name="learned_more">
+        <item quantity="one">%1$d weitere</item>
+        <item quantity="other">%1$d weitere</item>
+    </plurals>
+    <string name="learned_channel_name">Wörterbuch</string>
+    <string name="learned_channel_description">Korrekturen, die Amber aus deinen Korrekturen nach dem Diktat gelernt hat.</string>
+    <plurals name="dictionary_count">
+        <item quantity="one">%d Wort gelernt</item>
+        <item quantity="other">%d Wörter gelernt</item>
+    </plurals>
 </resources>

@@ -163,7 +163,7 @@ open class Screenshots {
     @Test
     fun statistics() = shoot("3-statistics", "Statistics") {
         StatsScreen(
-            settings = settings, stats = stats, today = today,
+            settings = settings, stats = stats, records = emptyList(), today = today,
             engineName = { id -> settings.engines.firstOrNull { it.id == id }?.displayName ?: id },
             appName = { pkg -> APP_NAMES[pkg] ?: pkg },
             onUpdateSettings = {}, onClear = {},

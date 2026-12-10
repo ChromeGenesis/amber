@@ -44,8 +44,9 @@ import kotlinx.coroutines.launch
  *
  * Both jobs need an accessibility service, and both are the reason the permission is asked
  * for - the overlay is a TYPE_ACCESSIBILITY_OVERLAY, which avoids a second "draw over other
- * apps" grant, and the insertion needs window content access. No events are inspected beyond
- * which app and field currently have focus.
+ * apps" grant, and the insertion needs window content access. Events are inspected for
+ * which app and field currently have focus - and, for ten minutes after an insertion, for
+ * a word corrected in that same field (dictionary learning; the disclosure names it).
  */
 class AmethystAccessibilityService : AccessibilityService() {
 
@@ -200,6 +201,17 @@ class AmethystAccessibilityService : AccessibilityService() {
      */
     override fun onAccessibilityEvent(incoming: AccessibilityEvent?) {
         val event = incoming ?: return
+        // Dictionary learning: cheap while nothing is armed (the watcher answers at once
+        // without reading the text), and the text is only read for the app a dictation
+        // went into, inside its ten-minute window.
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            if (::graph.isInitialized && scope.isActive) {
+                event.packageName?.toString()?.let { pkg ->
+                    graph.learnWatcher.onTextChanged(pkg, event.beforeText?.toString(), event.text?.toString())
+                }
+            }
+            return
+        }
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val fromKeyboard = event.packageName?.toString()?.let(::isKeyboard) == true

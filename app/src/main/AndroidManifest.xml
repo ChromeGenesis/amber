@@ -98,5 +98,10 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- The Undo action of the "learned a correction" notification. -->
+        <receiver
+            android:name=".dictation.DictionaryUndoReceiver"
+            android:exported="false" />
+
     </application>
 </manifest>

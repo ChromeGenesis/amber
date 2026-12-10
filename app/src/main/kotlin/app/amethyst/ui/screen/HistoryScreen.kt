@@ -6,6 +6,7 @@ import android.media.MediaPlayer
 import android.os.PersistableBundle
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -48,6 +51,7 @@ import app.amethyst.ui.Hint
 import app.amethyst.ui.SectionCard
 import app.amethyst.ui.Waveform
 import app.amethyst.ui.theme.AmberPalette
+import app.amethyst.ui.theme.AmberShapes
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -83,6 +87,8 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     var removeAudioId by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var shownRaw by remember { mutableStateOf<Set<String>>(emptySet()) }
     val waveforms = remember { mutableStateMapOf<String, List<Float>>() }
 
     fun stopPlayback() {
@@ -189,6 +195,21 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                 Hint(stringResource(R.string.history_empty_text))
             }
         } else {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.history_search_hint)) },
+                singleLine = true,
+                shape = AmberShapes.Inner,
+                colors = fieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val needle = query.trim().lowercase()
+            val visible = if (needle.isEmpty()) {
+                entries
+            } else {
+                entries.filter { needle in it.text.lowercase() || needle in it.rawText.lowercase() }
+            }
             val pending = entries.count { it.waiting }
             SectionCard(
                 title = stringResource(R.string.history_title),
@@ -247,7 +268,17 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                 Hint(stringResource(R.string.history_retention, days, DictationStore.MAX_ENTRIES, limit))
             }
 
-            entries.forEach { entry ->
+            if (visible.isEmpty()) {
+                SectionCard(title = null) {
+                    Text(
+                        stringResource(R.string.history_search_none, query.trim()),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AmberPalette.Muted,
+                    )
+                }
+            }
+
+            visible.forEach { entry ->
                 val peaks = entry.peaks.ifEmpty { waveforms[entry.id].orEmpty() }
                 // Entries from before the waveform was stored get theirs once, from the WAV,
                 // then it is kept in the index like a new entry's.
@@ -290,6 +321,30 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = AmberPalette.Text,
                             )
+                            // What the cleanup changed, on one tap: the text as recognized.
+                            if (entry.rawText.isNotBlank() && entry.rawText != entry.text) {
+                                TextButton(onClick = {
+                                    shownRaw = if (entry.id in shownRaw) shownRaw - entry.id else shownRaw + entry.id
+                                }) {
+                                    Text(
+                                        stringResource(if (entry.id in shownRaw) R.string.history_hide_raw else R.string.history_show_raw),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = AmberPalette.Primary,
+                                    )
+                                }
+                                if (entry.id in shownRaw) {
+                                    Text(
+                                        entry.rawText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = AmberPalette.Muted,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(AmberShapes.Inner)
+                                            .background(AmberPalette.Elevated)
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
                         }
                     } else if (entry.status == EntryStatus.FAILED) {
                         Hint(entry.error ?: stringResource(R.string.history_failed))

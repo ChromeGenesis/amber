@@ -28,7 +28,10 @@ import app.amethyst.data.SecretStore
 import app.amethyst.data.SettingsStore
 import app.amethyst.data.StatsStore
 import app.amethyst.data.StrategyStore
+import app.amethyst.core.text.PersonalDictionary
 import app.amethyst.dictation.DictationController
+import app.amethyst.dictation.LearnWatcher
+import app.amethyst.dictation.LearnedNotifier
 import app.amethyst.engine.AmberCatalogRefresher
 import app.amethyst.engine.EngineFactory
 import app.amethyst.engine.FirstRunSetup
@@ -301,6 +304,30 @@ class Graph(private val app: Application) {
     val bubbleEvents = MutableSharedFlow<BubbleEvent>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     val dictation = DictationController(app, this, appScope)
+
+    /**
+     * Watches the field a dictation went into for corrections typed next, and learns them
+     * into the personal dictionary - announced with a short Undo window (LearnedNotifier).
+     * Armed only while [AmethystSettings.learnFromCorrections] is on; the check runs per
+     * event, so switching it off stops watching at once.
+     */
+    val learnWatcher: LearnWatcher by lazy {
+        LearnWatcher(
+            onLearned = { learned ->
+                appScope.launch {
+                    settingsStore.update { current ->
+                        current.copy(
+                            personalDictionary = PersonalDictionary.withLearned(
+                                current.personalDictionary, learned,
+                            ),
+                        )
+                    }
+                    LearnedNotifier(app).post(learned)
+                }
+            },
+            enabled = { settings.value.learnFromCorrections },
+        )
+    }
 
     /** Set by the accessibility service while it is connected; null means no insertion path. */
     @Volatile
