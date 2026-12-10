@@ -349,8 +349,34 @@ object CleanupGuard {
             val known = others.flatMap { it.values }.toSet()
             return (whole != null && whole in known) || parts.all { it in known } ||
                 (asDigits != null && others.any { it.asDigits == asDigits }) ||
+                // Spoken "fifty-five" after a first number stays three parts on one side
+                // (14, 50, 5) and reads as one part (55) on the other: adjacent parts that
+                // add up to the searched part match it.
+                (parts.isNotEmpty() && others.any { coversByAdjacentSums(parts, it.parts) || coversByAdjacentSums(it.parts, parts) }) ||
                 // "ein Uhr" -> "1 Uhr": an article may become a one, it is never missed.
                 (parts == listOf(1L) && others.any { it.soft })
+        }
+
+        /**
+         * Whether [wanted] and [spoken] cover each other exactly, left to right, by adjacent
+         * parts summing to each wanted part - no part left over on either side, so a plain
+         * "three" never covers "3:30".
+         */
+        private fun coversByAdjacentSums(wanted: List<Long>, spoken: List<Long>): Boolean {
+            var at = 0
+            var sum = 0L
+            for (part in spoken) {
+                if (at >= wanted.size) return false
+                sum += part
+                when {
+                    sum == wanted[at] -> {
+                        at++
+                        sum = 0
+                    }
+                    sum > wanted[at] -> return false
+                }
+            }
+            return at == wanted.size && sum == 0L
         }
     }
 
@@ -403,7 +429,9 @@ object CleanupGuard {
                         groups += NumberGroup(parts, number.filter(Char::isDigit).toLongOrNull())
                     } else {
                         val parts = number.split('.', ',', ':').filter { it.isNotEmpty() }.mapNotNull { it.toLongOrNull() }
-                        groups += NumberGroup(parts, parts.singleOrNull(), digits = number.takeIf { it.all(Char::isDigit) })
+                        // Digits with separators stripped ("14:55" -> "1455"): the recognizer
+                        // often writes a time as one token, the cleanup splits it with a colon.
+                        groups += NumberGroup(parts, parts.singleOrNull(), digits = number.filter(Char::isDigit))
                     }
                 }
                 continue

@@ -174,6 +174,9 @@ class CleanupGuardTest {
         assertEquals(Verdict.OK, verdict("tausend euro", "1.000 Euro"))
         assertEquals(Verdict.OK, verdict("das haus kostet dreihundertfünfzigtausend euro", "Das Haus kostet 350.000 Euro."))
         assertEquals(Verdict.OK, verdict("um fünfzehn uhr dreißig", "Um 15:30 Uhr."))
+        // The recognizer writes the time as one token, the cleanup splits it with a colon.
+        assertEquals(Verdict.OK, verdict("we meet at 1455", "We meet at 14:55."))
+        assertEquals(Verdict.OK, verdict("wir treffen uns um 1455 uhr", "Wir treffen uns um 14:55 Uhr."))
         assertEquals(Verdict.OK, verdict("twenty three people came", "23 people came."))
         assertEquals(Verdict.OK, verdict("two hundred and four", "204"))
         assertEquals(Verdict.OK, verdict("on the fourteenth", "On the 14th."))

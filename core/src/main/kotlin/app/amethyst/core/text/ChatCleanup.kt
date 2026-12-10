@@ -231,8 +231,9 @@ class ChatCleanup(
                 "when in doubt, keep it.\n" +
                 "Self-corrections: when the speaker takes something back (\"um drei, nee, um vier\", " +
                 "\"ohne Prüfung ... nein, stopp, mit Prüfung\", \"at three, no wait, at four\", \"I mean\"), " +
-                "keep only what they settled on and nothing of the dropped version. A \"Nein\" or \"No\" " +
-                "that answers or refuses is content and stays.\n" +
+                "keep only what they settled on and nothing of the dropped version. A correction after a " +
+                "comma is never its own sentence: never punctuate \"no wait\" or \"nee\" as a sentence of " +
+                "its own. A \"Nein\" or \"No\" that answers or refuses is content and stays.\n" +
                 "Words: change a word only when it makes no sense in context and the intended word is clear " +
                 "from the dictation; when unsure, keep it.\n" +
                 "Layout: one paragraph. Only when the speaker enumerates three or more items, or says " +
@@ -339,6 +340,12 @@ class ChatCleanup(
             "ich wollte noch kurz - egal, schick mir morgen einfach die rechnung" to
                 "Schick mir morgen einfach die Rechnung.",
             "wir treffen uns morgen äh morgen um neun" to "Wir treffen uns morgen um neun.",
+            // A correction that flips a word mid-sentence: the verb phrase stays, only the
+            // taken-back word goes - and the correction is not punctuated as a sentence.
+            "please send the invoice without review no wait with review" to
+                "Please send the invoice with review.",
+            "we meet on the fourteenth no wait on the fifteenth at five to three I mean fourteen fifty-five" to
+                "We meet on the fifteenth at five to three, I mean 14:55.",
         )
 
         private val json = Json { ignoreUnknownKeys = true }
