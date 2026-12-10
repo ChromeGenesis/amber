@@ -227,8 +227,9 @@ class ChatCleanup(
                 "(\"dann dann\", \"ich wollte ich wollte\", \"the the\"). A mannerism that only fills space goes " +
                 "(\"ähm\", \"äh\", \"uh\", \"uhm\", \"halt\", \"eben\", \"sozusagen\", \"irgendwie\", \"weißt du\", " +
                 "\"you know\", \"like\"). Keep a repetition or a mannerism that carries meaning - emphasis, a " +
-                "list, a quote, a name, or a word the speaker clearly means. Remove only the obvious ones; " +
-                "when in doubt, keep it.\n" +
+                "list, a quote, a name, or a word the speaker clearly means. A repetition that stresses a " +
+                "word (\"very very urgent\", \"more and more\", \"over and over\") is emphasis, not a stutter: " +
+                "keep it twice. Remove only the obvious ones; when in doubt, keep it.\n" +
                 "Self-corrections: when the speaker takes something back (\"um drei, nee, um vier\", " +
                 "\"ohne Prüfung ... nein, stopp, mit Prüfung\", \"at three, no wait, at four\", \"I mean\"), " +
                 "keep only what they settled on and nothing of the dropped version. A correction after a " +
@@ -346,6 +347,8 @@ class ChatCleanup(
                 "Please send the invoice with review.",
             "we meet on the fourteenth no wait on the fifteenth at five to three I mean fourteen fifty-five" to
                 "We meet on the fifteenth at five to three, I mean 14:55.",
+            // A repetition that stresses a word is emphasis, not a stutter: it stays twice.
+            "this is very very urgent please confirm today" to "This is very very urgent. Please confirm today.",
         )
 
         private val json = Json { ignoreUnknownKeys = true }
