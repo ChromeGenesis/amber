@@ -173,7 +173,27 @@ internal fun CleanupServiceList(
                         ADD_SERVER_ID -> AddServerTile(Modifier.weight(1f)) { sheet.value = ServiceSheet.NewServer() }
                         else -> {
                             val row = rows.first { it.id == id }
-                            ServiceTile(row, inUse, Modifier.weight(1f)) { sheet.value = ServiceSheet.Of(row.id) }
+                            // The dot promises selection, so a tap on a ready service selects:
+                            // the sheet (key, models) opens only where choosing needs it -
+                            // the chosen tile, or a service that is not ready yet. Tiles that
+                            // open the sheet carry a chevron, tiles that select carry none.
+                            val engine = row.engine
+                            val chosenHere = engine != null && inUse?.engineId == engine.id
+                            val model = CleanupServices.preselected(row, inUse)
+                            val direct = if (!chosenHere && row.state == ServiceState.READY && model != null) {
+                                CleanupServices.setup(latest, row, model, keyGiven = false, PhoneLocales.tags())
+                                    ?.takeIf { CleanupServices.added(latest, it) != null }
+                            } else {
+                                null
+                            }
+                            ServiceTile(row, inUse, Modifier.weight(1f), opensSheet = direct == null) {
+                                if (direct != null) {
+                                    access.onUpdateSettings { write(it, direct) }
+                                    onWritten(write(latest, direct))
+                                } else {
+                                    sheet.value = ServiceSheet.Of(row.id)
+                                }
+                            }
                         }
                     }
                 }
@@ -261,7 +281,13 @@ private val TILE_SHAPE = RoundedCornerShape(28.dp)
 
 /** One service as a glass tile: monogram, name, one status line - its model when chosen. */
 @Composable
-private fun ServiceTile(row: ServiceRow, inUse: CleanupChoice?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ServiceTile(
+    row: ServiceRow,
+    inUse: CleanupChoice?,
+    modifier: Modifier = Modifier,
+    opensSheet: Boolean = true,
+    onClick: () -> Unit,
+) {
     val chosen = inUse?.takeIf { row.engine != null && it.engineId == row.engine?.id }
     val name = row.name()
     Box(
@@ -304,6 +330,9 @@ private fun ServiceTile(row: ServiceRow, inUse: CleanupChoice?, modifier: Modifi
             } else {
                 TrustBadge(row.trust(), detail = row.stateWords())
             }
+        }
+        if (opensSheet) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(10.dp)) { ChevronRight() }
         }
     }
 }
@@ -386,6 +415,7 @@ private fun AddServerTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
+        Box(Modifier.align(Alignment.BottomEnd).padding(10.dp)) { ChevronRight() }
     }
 }
 

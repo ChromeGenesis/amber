@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -63,6 +65,7 @@ import app.amethyst.core.update.ReleaseChannel
 import app.amethyst.core.update.UpdatePolicy
 import app.amethyst.data.PhoneLocales
 import app.amethyst.ui.AmberIcons
+import app.amethyst.ui.ChevronRight
 import app.amethyst.ui.AmberSwitch
 import app.amethyst.ui.AppIcon
 import app.amethyst.ui.AppSource
@@ -81,6 +84,7 @@ import app.amethyst.ui.SetupState
 import app.amethyst.ui.ToggleRow
 import app.amethyst.ui.TrustBadge
 import app.amethyst.ui.catalog
+import app.amethyst.ui.engineName
 import app.amethyst.ui.recognitionRowName
 import app.amethyst.ui.theme.AmberPalette
 import app.amethyst.ui.theme.AmberShapes
@@ -147,7 +151,7 @@ fun SettingsScreen(
             summaryColor = if (reliabilityOpen > 0) AmberPalette.Primary else AmberPalette.Muted,
         ) { onOpen(SettingsPage.RELIABILITY) }
         SettingsItem.APPEARANCE -> NavRow(
-            stringResource(R.string.settings_appearance), words(SettingsSummaries.appearance(settings.ui)), icon = AmberIcons.Contrast, trailing = null,
+            stringResource(R.string.settings_appearance), words(SettingsSummaries.appearance(settings.ui)), icon = AmberIcons.Contrast,
         ) { choosingTheme = true }
         SettingsItem.HISTORY -> NavRow(
             stringResource(R.string.settings_history), stringResource(R.string.settings_history_summary), icon = AmberIcons.History,
@@ -343,8 +347,11 @@ fun RecognitionScreen(
     onUpdateSettings: ((AmethystSettings) -> AmethystSettings) -> Unit,
     onOpenEngine: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Clears a removed engine's stored key; the detail page does the same on remove. */
+    onDeleteKey: (String) -> Unit = {},
 ) {
     var showPresets by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<EngineConfig?>(null) }
 
     // Once per settings change, not per engine row on every recomposition while scrolling.
     // (hasKeyFor() no longer decrypts - SecretStore keeps the stored aliases in memory.)
@@ -378,13 +385,16 @@ fun RecognitionScreen(
                             onSelect = if (cleanupOnly) ({ onOpenEngine(engine.id) }) else ({ onUpdateSettings { it.copy(activeEngineId = engine.id) } }),
                             onOpen = { onOpenEngine(engine.id) },
                             cleanupOnly = cleanupOnly,
+                            // Every engine but the on-device preset can go again, right
+                            // here in the list - a just-added empty server included.
+                            onDelete = if (engine.id != EnginePresets.ANDROID_ON_DEVICE.id) ({ deleting = engine }) else null,
                         )
                     }
                 }
             }
         }
         SettingsGroup(label = null) {
-            NavRow(stringResource(R.string.recognition_add), summary = null, icon = AmberIcons.Add, trailing = null) { showPresets = true }
+            NavRow(stringResource(R.string.recognition_add), summary = null, icon = AmberIcons.Add) { showPresets = true }
         }
     }
 
@@ -403,6 +413,37 @@ fun RecognitionScreen(
                 }
                 onUpdateSettings { it.withEngine(added) }
                 onOpenEngine(added.id)
+            },
+        )
+    }
+
+    deleting?.let { config ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = AmberPalette.Surface,
+            shape = AmberShapes.Card,
+            title = { Text(stringResource(R.string.engine_remove_title, engineName(config)), color = AmberPalette.Text) },
+            text = { Hint(stringResource(R.string.engine_remove_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    config.apiKeyAlias?.let(onDeleteKey)
+                    onUpdateSettings { current ->
+                        val remaining = current.engines.filterNot { it.id == config.id }
+                        current.copy(
+                            engines = remaining,
+                            serverCatalogs = current.serverCatalogs - config.id,
+                            activeEngineId = if (current.activeEngineId == config.id) {
+                                Servers.nextActive(remaining)
+                            } else {
+                                current.activeEngineId
+                            },
+                        )
+                    }
+                }) { Text(stringResource(R.string.remove), color = AmberPalette.Error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
             },
         )
     }
@@ -632,7 +673,7 @@ fun BubbleScreen(
                 )
                 RowDivider()
             }
-            NavRow(stringResource(R.string.add_apps), summary = if (bubble.hiddenIn.isEmpty()) stringResource(R.string.bubble_none_hidden) else null, icon = AmberIcons.Add, trailing = null) {
+            NavRow(stringResource(R.string.add_apps), summary = if (bubble.hiddenIn.isEmpty()) stringResource(R.string.bubble_none_hidden) else null, icon = AmberIcons.Add) {
                 picking = true
             }
         }
@@ -716,6 +757,7 @@ private fun EngineRow(
     onSelect: () -> Unit,
     onOpen: () -> Unit,
     cleanupOnly: Boolean = false,
+    onDelete: (() -> Unit)? = null,
 ) {
     RadioRow(
         label = recognitionRowName(config),
@@ -734,6 +776,15 @@ private fun EngineRow(
         onSelect = onSelect,
         noteColor = if (problems.isEmpty() || cleanupOnly) AmberPalette.Muted else AmberPalette.Error,
     ) {
+        if (onDelete != null) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    AmberIcons.Delete,
+                    contentDescription = stringResource(R.string.engine_remove),
+                    tint = AmberPalette.Error,
+                )
+            }
+        }
         GhostButton(stringResource(R.string.open), onOpen)
     }
 }
@@ -811,24 +862,32 @@ private fun PresetDialog(
                 EnginePresets.offered
                     .filterNot { it.id in existingIds }
                     .forEach { preset ->
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onPick(preset) },
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                .clickable { onPick(preset) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text(
-                                    text = catalog(preset.displayName),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = AmberPalette.Text,
-                                )
-                                TrustBadge(preset.trustLevel)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = catalog(preset.displayName),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = AmberPalette.Text,
+                                    )
+                                    TrustBadge(preset.trustLevel)
+                                }
+                                if (preset.note.isNotBlank()) Hint(catalog(preset.note))
                             }
-                            if (preset.note.isNotBlank()) Hint(catalog(preset.note))
+                            ChevronRight()
                         }
                     }
             }

@@ -204,7 +204,16 @@ fun EngineDetailScreen(
                 // engine is still waiting for.
                 shown.forEach { problem -> Hint(words(problem), AmberPalette.Error) }
             }
-            if (!active && !cleanupOnly) PrimaryButton(stringResource(R.string.engine_use_active), onActivate)
+            if (!active && !cleanupOnly) {
+                // Enabled only when the problems above are gone: an engine with no
+                // address or no model must never become active by one confident tap.
+                PrimaryButton(stringResource(R.string.engine_use_active), onActivate, enabled = shown.isEmpty())
+            }
+            // Removal at the top, where it is found: a just-added, still empty server
+            // is one tap and one confirmation away from gone, no scrolling needed.
+            if (config.id != EnginePresets.ANDROID_ON_DEVICE.id) {
+                GhostButton(stringResource(R.string.engine_remove), { confirmRemove = true }, color = AmberPalette.Error)
+            }
         }
 
         when (config.kind) {
@@ -449,9 +458,6 @@ fun EngineDetailScreen(
             }
         }
 
-        if (config.id != EnginePresets.ANDROID_ON_DEVICE.id) {
-            GhostButton(stringResource(R.string.engine_remove), { confirmRemove = true }, color = AmberPalette.Error)
-        }
     }
 
     // Typed into a field and went back without "Save": keep it anyway.

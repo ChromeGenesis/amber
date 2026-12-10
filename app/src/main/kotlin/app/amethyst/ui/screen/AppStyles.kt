@@ -42,6 +42,7 @@ import app.amethyst.core.settings.WritingStyle
 import app.amethyst.ui.AmberIcons
 import app.amethyst.ui.AppIcon
 import app.amethyst.ui.AppSource
+import app.amethyst.ui.ChevronRight
 import app.amethyst.ui.Hint
 import app.amethyst.ui.NavRow
 import app.amethyst.ui.RowDivider
@@ -141,7 +142,7 @@ fun AppStylesScreen(
                 ) { onOpenApp(profile.packageName) }
                 RowDivider()
             }
-            NavRow(stringResource(R.string.styles_add_app), summary = null, icon = AmberIcons.Add, trailing = null) { picking = true }
+            NavRow(stringResource(R.string.styles_add_app), summary = null, icon = AmberIcons.Add) { picking = true }
         }
     }
 
@@ -361,6 +362,9 @@ private fun AppPickRow(
                     checkmarkColor = AmberPalette.Background,
                 ),
             )
+        } else {
+            // One tap picks and closes: the chevron says the row goes somewhere.
+            ChevronRight()
         }
     }
 }

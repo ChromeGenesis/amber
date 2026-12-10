@@ -698,6 +698,7 @@ private fun AmethystScreens(
                                 medianWaitMs = stats.medianWaitMs,
                                 onUpdateSettings = ::updateSettings,
                                 onOpenEngine = { engineId -> open(Screen.EngineDetail(engineId)) },
+                                onDeleteKey = { alias -> graph.secretStore.clear(alias) },
                             )
                             SettingsPage.CLEANUP -> CleanupScreen(settings = settings, access = cleanupAccess)
                             SettingsPage.FALLBACK -> FallbackScreen(settings, ::updateSettings)
