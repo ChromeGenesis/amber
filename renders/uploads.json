@@ -1,0 +1,32 @@
+[
+ {
+  "file": "/tmp/opencode/amber-ui-changes.png",
+  "bytes": 860225,
+  "host": "litterbox",
+  "url": "https://litter.catbox.moe/g4gwi9.png",
+  "expires": "in 72h",
+  "token": null,
+  "uploaded_at": "2026-12-10T09:50:47.074Z",
+  "note": ""
+ },
+ {
+  "file": "/tmp/opencode/amber-dark.png",
+  "bytes": 790049,
+  "host": "litterbox",
+  "url": "https://litter.catbox.moe/mgeia1.png",
+  "expires": "in 72h",
+  "token": null,
+  "uploaded_at": "2026-12-10T09:57:38.138Z",
+  "note": ""
+ },
+ {
+  "file": "/tmp/opencode/amber-light.png",
+  "bytes": 561828,
+  "host": "litterbox",
+  "url": "https://litter.catbox.moe/khv2wm.png",
+  "expires": "in 72h",
+  "token": null,
+  "uploaded_at": "2026-12-10T09:57:40.567Z",
+  "note": ""
+ }
+]

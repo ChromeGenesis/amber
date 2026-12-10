@@ -93,9 +93,8 @@ fun CleanupScreen(
     SubPage(modifier) {
         // The choice stands on the page itself: a heading, then the glass tiles - no card
         // around the tiles, so nothing is a card inside a card.
-        Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
             Text(stringResource(R.string.cleanup_who), style = MaterialTheme.typography.headlineMedium, color = AmberPalette.Text)
-            Text(stringResource(R.string.cleanup_who_subtitle), style = MaterialTheme.typography.bodyMedium, color = AmberPalette.Muted)
         }
         Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CleanupServiceList(
@@ -131,12 +130,11 @@ private fun CleanupDictionaryCard(
 
     SectionCard(
         title = stringResource(R.string.dictionary_title),
-        subtitle = stringResource(R.string.dictionary_subtitle),
         learnMore = stringResource(R.string.dictionary_more),
     ) {
         ToggleRow(
             stringResource(R.string.dictionary_learn),
-            stringResource(R.string.dictionary_learn_note),
+            null,
             checked = settings.learnFromCorrections,
             onChange = { on -> onUpdateSettings { it.copy(learnFromCorrections = on) } },
         )
@@ -290,7 +288,6 @@ private fun CleanupPromptCard(settings: AmethystSettings) {
     var show by rememberSaveable { mutableStateOf(false) }
     SectionCard(
         title = stringResource(R.string.cleanup_prompt_title),
-        subtitle = stringResource(R.string.cleanup_prompt_subtitle),
     ) {
         Row(
             Modifier
@@ -350,7 +347,6 @@ private fun CleanupInstructionCard(
 
     SectionCard(
         title = stringResource(R.string.cleanup_addition),
-        subtitle = stringResource(R.string.cleanup_addition_subtitle),
         learnMore = stringResource(R.string.cleanup_addition_more),
     ) {
         OutlinedTextField(
@@ -359,8 +355,8 @@ private fun CleanupInstructionCard(
             label = { Text(stringResource(R.string.cleanup_addition_label)) },
             placeholder = { Text(stringResource(R.string.cleanup_addition_placeholder)) },
             supportingText = { Text(stringResource(R.string.char_count, addition.length, ChatCleanup.INSTRUCTION_CHARS)) },
-            minLines = 2,
-            maxLines = 8,
+            minLines = 4,
+            maxLines = 10,
             shape = AmberShapes.Inner,
             colors = fieldColors(),
             modifier = Modifier.fillMaxWidth(),

@@ -263,9 +263,6 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                val days = (DictationStore.MAX_AGE_MS / (24 * 60 * 60 * 1000)).toInt()
-                val limit = Formatter.formatShortFileSize(context, DictationStore.MAX_BYTES)
-                Hint(stringResource(R.string.history_retention, days, DictationStore.MAX_ENTRIES, limit))
             }
 
             if (visible.isEmpty()) {

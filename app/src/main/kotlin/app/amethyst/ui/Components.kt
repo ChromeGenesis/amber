@@ -73,12 +73,12 @@ fun Modifier.liquidGlass(selected: Boolean = false, shape: Shape = AmberShapes.I
     val dark = LocalAmberColors.current.dark
     val top = when {
         selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.22f else 0.18f)
-        dark -> Color.White.copy(alpha = 0.085f)
+        dark -> Color.White.copy(alpha = 0.055f)
         else -> Color.White.copy(alpha = 0.62f)
     }
     val bottom = when {
         selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.08f else 0.07f)
-        dark -> Color.White.copy(alpha = 0.03f)
+        dark -> Color.White.copy(alpha = 0.02f)
         else -> Color.White.copy(alpha = 0.34f)
     }
     val rimTop = if (dark) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.85f)
