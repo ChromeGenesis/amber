@@ -65,12 +65,18 @@ class MicForegroundService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
+        // The old LOW channel is deleted so it leaves the notification settings list;
+        // a channel's importance cannot change after creation, hence the new id.
+        manager.deleteNotificationChannel(OLD_CHANNEL_ID)
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        // Minimum importance on purpose: no status bar icon, no sound, no heads-up -
+        // the notification sits in the shade's silent section and in the active-apps
+        // chip only. The bubble is the visible presence, not this notification.
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.notification_channel_name),
-                NotificationManager.IMPORTANCE_LOW,
+                NotificationManager.IMPORTANCE_MIN,
             ).apply {
                 description = getString(R.string.notification_channel_description)
                 setShowBadge(false)
@@ -96,13 +102,16 @@ class MicForegroundService : Service() {
             .setContentText(getString(R.string.notification_ready_text))
             .setSmallIcon(R.drawable.ic_amber)
             .setContentIntent(openApp)
-            .setOngoing(true)
+            // Not ongoing: the user may swipe it away (Android 13 and newer dismiss
+            // foreground service notifications anyway) and the service keeps running.
+            .setOngoing(false)
             .build()
     }
 
     companion object {
         private const val TAG = "Amber"
-        private const val CHANNEL_ID = "amethyst_ready"
+        private const val CHANNEL_ID = "amethyst_ready_quiet"
+        private const val OLD_CHANNEL_ID = "amethyst_ready"
         private const val NOTIFICATION_ID = 1001
 
         /** Must be called while the app is visible, or Android 14+ will refuse it. */
