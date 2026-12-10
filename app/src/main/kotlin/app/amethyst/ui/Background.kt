@@ -34,8 +34,8 @@ fun AmberBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
     // a blue one low at the left, as in the Trademum app. Light theme keeps amber.
     val warm = if (dark) Color(0xFFFFD9A0) else Color(0xFFFFC978)
     val cool = if (dark) Color(0xFF5B8DEF) else Color(0xFF8FB4E8)
-    val warmAlpha = if (dark) 0.16f else 0.20f
-    val coolAlpha = if (dark) 0.14f else 0.18f
+    val warmAlpha = if (dark) 0.16f else 0.24f
+    val coolAlpha = if (dark) 0.14f else 0.22f
     Box(
         modifier
             .fillMaxSize()

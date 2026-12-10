@@ -71,29 +71,38 @@ internal const val FAST_MS = 150
 @Composable
 fun Modifier.liquidGlass(selected: Boolean = false, shape: Shape = AmberShapes.Inner): Modifier = composed {
     val dark = LocalAmberColors.current.dark
+    // Values after Mornye's chrome glass (ChromeGenesis/mornye-music): light fill at
+    // 0.70 opacity, a painted rim, and a soft shadow (black 0.08 light / 0.14 dark).
+    // Mornye skips backdrop filtering over a uniform page backdrop on purpose, so
+    // this glass pops through fill, rim and shadow instead of a blur pass.
     val top = when {
-        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.16f else 0.18f)
+        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.16f else 0.20f)
         dark -> Color.White.copy(alpha = 0.04f)
-        else -> Color.White.copy(alpha = 0.62f)
+        else -> Color.White.copy(alpha = 0.70f)
     }
     val bottom = when {
-        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.06f else 0.07f)
+        selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.06f else 0.10f)
         dark -> Color.White.copy(alpha = 0.012f)
-        else -> Color.White.copy(alpha = 0.34f)
+        else -> Color.White.copy(alpha = 0.52f)
     }
-    val rimTop = if (dark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.85f)
+    val rimTop = if (dark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.90f)
     val rimBottom = if (selected) {
         AmberPalette.Flame.copy(alpha = 0.55f)
     } else if (dark) {
         Color.White.copy(alpha = 0.05f)
     } else {
-        AmberPalette.Outline.copy(alpha = 0.6f)
+        AmberPalette.Outline.copy(alpha = 0.95f)
     }
-    shadow(8.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+    val shadowAlpha = if (dark) 0.18f else 0.12f
+    shadow(
+        if (dark) 8.dp else 6.dp, shape,
+        ambientColor = Color.Black.copy(alpha = shadowAlpha),
+        spotColor = Color.Black.copy(alpha = shadowAlpha),
+    )
         .clip(shape)
         .background(Brush.verticalGradient(listOf(top, bottom)))
         .border(
-            1.2.dp,
+            if (dark) 1.2.dp else 1.5.dp,
             Brush.linearGradient(listOf(rimTop, Color.Transparent, rimBottom)),
             shape,
         )
