@@ -17,6 +17,16 @@ data class DictionaryEntry(
     val term: String = "",
     val heard: List<String> = emptyList(),
     val correct: Boolean = false,
+    /**
+     * True when automatic learning created this entry. Learned entries are capped and
+     * decay (see [PersonalDictionary.withLearned]); entries made by hand in the
+     * dictionary dialog are never capped or decayed.
+     */
+    val learned: Boolean = false,
+    /** How often this correction was made in the field; promotion to [correct] needs two. */
+    val times: Int = 0,
+    /** When the correction was last made (epoch ms); 0 for entries made by hand. */
+    val lastSeen: Long = 0,
 )
 
 /**
@@ -138,6 +148,9 @@ object PersonalDictionary {
                 term = old?.term ?: term,
                 heard = (old?.heard.orEmpty() + heard).distinctBy { it.lowercase() },
                 correct = old?.correct == true || entry.correct,
+                learned = old?.learned == true || entry.learned,
+                times = maxOf(old?.times ?: 0, entry.times),
+                lastSeen = maxOf(old?.lastSeen ?: 0L, entry.lastSeen),
             )
         }
         return merged.values.toList()
@@ -152,8 +165,16 @@ object PersonalDictionary {
     // words) between the words both texts share. Pure typing, deletions and rewrites
     // teach nothing, and neither do numbers or negations - those are meaning, not spelling.
 
-    /** Corrections in [after] against [before], as (heard, preferred) pairs. */
-    fun learn(before: String, after: String): List<Pair<String, String>> {
+    /**
+     * Corrections in [after] against [before], as (heard, preferred) pairs that pass the
+     * tightened bar. Learning is deliberately stingy, because a wrong exact replacement
+     * fires on every later dictation: a substitution counts only when it looks like a
+     * mishearing of the same word - close in spelling, or a capitalised name - never when
+     * it is a grammar or wording change between common words. [knownTerms] holds the
+     * lower-case terms already in the dictionary; a preferred form among them always
+     * counts.
+     */
+    fun learn(before: String, after: String, knownTerms: Set<String> = emptySet()): List<Pair<String, String>> {
         val a = words(before)
         val b = words(after)
         if (a.isEmpty() || b.isEmpty() || a.size > MAX_LEARN_WORDS || b.size > MAX_LEARN_WORDS) return emptyList()
@@ -172,6 +193,7 @@ object PersonalDictionary {
             val heard = gone.joinToString(" ")
             val preferred = came.joinToString(" ")
             if (heard.length < 3 || heard.equals(preferred, ignoreCase = true)) return
+            if (!learnable(gone, came, heard, preferred, prevB, knownTerms)) return
             learned += heard to preferred
         }
         anchors.forEach { (i, j) ->
@@ -187,10 +209,23 @@ object PersonalDictionary {
     }
 
     /**
-     * [entries] with corrections the user actually typed merged in: the preferred form is
-     * the term (its heard form added, exact replacement on), stored through [sanitized].
+     * [entries] with corrections the user actually typed merged in, in two stages.
+     *
+     * Stage one (first sighting): the heard form becomes a hint on its term -
+     * [DictionaryEntry.correct] stays false, so the term biases recognition and the
+     * cleanup prompt but never replaces text by itself. Stage two (the same heard form
+     * corrected again): the entry is promoted to an exact replacement.
+     *
+     * Hygiene, because an endless append pollutes every later dictation: at most
+     * [MAX_LEARNED] learned entries are kept (highest count, then newest first), and an
+     * unpromoted candidate not seen for [CANDIDATE_MAX_AGE_MS] is dropped. Entries made
+     * by hand are never capped or decayed.
      */
-    fun withLearned(entries: List<DictionaryEntry>, learned: List<Pair<String, String>>): List<DictionaryEntry> {
+    fun withLearned(
+        entries: List<DictionaryEntry>,
+        learned: List<Pair<String, String>>,
+        now: Long = System.currentTimeMillis(),
+    ): List<DictionaryEntry> {
         var next = entries
         for ((heardRaw, preferredRaw) in learned) {
             val heard = heardForms(DictionaryEntry(term = preferredRaw, heard = listOf(heardRaw))).firstOrNull() ?: continue
@@ -199,17 +234,44 @@ object PersonalDictionary {
             next = if (at >= 0) {
                 next.toMutableList().apply {
                     val old = this[at]
+                    val alreadyHeard = old.heard.any { it.equals(heard, ignoreCase = true) }
+                    val times = old.times + 1
                     this[at] = old.copy(
                         heard = (old.heard + heard).distinctBy { it.lowercase() },
-                        correct = true,
+                        correct = old.correct || (alreadyHeard && times >= PROMOTE_TIMES),
+                        learned = true,
+                        times = times,
+                        lastSeen = now,
                     )
                 }
             } else {
-                next + DictionaryEntry(term = term, heard = listOf(heard), correct = true)
+                next + DictionaryEntry(term = term, heard = listOf(heard), correct = false, learned = true, times = 1, lastSeen = now)
             }
         }
-        return sanitized(next)
+        return sanitized(hygiene(next, now))
     }
+
+    /** Learned entries inside their cap and unpromoted candidates inside their age. */
+    private fun hygiene(entries: List<DictionaryEntry>, now: Long): List<DictionaryEntry> {
+        val fresh = entries.filterNot { entry ->
+            entry.learned && !entry.correct && entry.times < PROMOTE_TIMES &&
+                entry.lastSeen > 0 && now - entry.lastSeen > CANDIDATE_MAX_AGE_MS
+        }
+        val learnedKept = fresh.filter { it.learned }
+            .sortedWith(compareByDescending<DictionaryEntry> { it.times }.thenByDescending { it.lastSeen })
+            .take(MAX_LEARNED)
+            .toSet()
+        return fresh.filter { !it.learned || it in learnedKept }
+    }
+
+    /** Learned entries kept at most; a longer learned list starts flipping words wrongly. */
+    const val MAX_LEARNED = 50
+
+    /** Sightings of the same correction before it becomes an exact replacement. */
+    const val PROMOTE_TIMES = 2
+
+    /** An unpromoted candidate older than this (90 days) is dropped instead of kept forever. */
+    const val CANDIDATE_MAX_AGE_MS = 90L * 24 * 60 * 60 * 1000
 
     /** [entries] with the given heard forms taken back out (the undo of a learned batch). */
     fun withoutHeard(entries: List<DictionaryEntry>, heardPhrases: Collection<String>): List<DictionaryEntry> {
@@ -225,6 +287,71 @@ object PersonalDictionary {
         if (heard.isBlank()) return false
         return Regex(phrase(heard), RegexOption.IGNORE_CASE).containsMatchIn(text)
     }
+
+    /**
+     * Whether one substitution segment looks like a mishearing rather than an edit of
+     * wording. A capitalised name (or a term already in the dictionary) may change word
+     * count freely - "thread mom" heard for "Trademum Insight". Anything else must keep
+     * the word count, stay within a small spelling distance, and stay clear of common
+     * words: "their" corrected to "there" is grammar, not vocabulary, and must never
+     * become a standing rule.
+     */
+    private fun learnable(
+        gone: List<String>,
+        came: List<String>,
+        heard: String,
+        preferred: String,
+        segmentStartInAfter: Int,
+        knownTerms: Set<String>,
+    ): Boolean {
+        if (preferred.lowercase() in knownTerms) return true
+        val proper = came.withIndex().any { (i, token) ->
+            token.firstOrNull()?.isUpperCase() == true && (i > 0 || segmentStartInAfter > 0)
+        }
+        if (proper) return true
+        if (gone.size != came.size) return false
+        if (gone.size == 1 && heard.lowercase() in COMMON_WORDS) return false
+        if (gone.all { it.lowercase() in COMMON_WORDS }) return false
+        val distance = editDistance(heard.lowercase().replace(" ", ""), preferred.lowercase().replace(" ", ""))
+        val limit = if (gone.size == 1) 2 else 3
+        return distance <= limit
+    }
+
+    /** Levenshtein distance, for the close-in-spelling test in [learnable]. */
+    private fun editDistance(a: String, b: String): Int {
+        if (a == b) return 0
+        var prev = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i + 1
+            for (j in b.indices) {
+                cur[j + 1] = minOf(
+                    cur[j] + 1,
+                    prev[j + 1] + 1,
+                    prev[j] + if (a[i] == b[j]) 0 else 1,
+                )
+            }
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    /**
+     * Everyday words whose correction is grammar or wording, never vocabulary. A
+     * substitution between two of these ("their" to "there", "to" corrected in spelling)
+     * must never be learned, in either direction.
+     */
+    private val COMMON_WORDS = setOf(
+        "the", "a", "an", "and", "or", "but", "if", "when", "while", "it", "its", "this", "that", "these", "those",
+        "there", "their", "they", "them", "he", "she", "his", "her", "hers", "him", "we", "our", "us", "you", "your",
+        "yours", "me", "my", "mine", "i", "to", "too", "of", "in", "on", "at", "by", "for", "with", "from", "into",
+        "was", "is", "are", "were", "be", "been", "being", "have", "has", "had", "do", "does", "did", "done",
+        "will", "would", "can", "could", "should", "may", "might", "must", "shall", "please", "thanks", "thank",
+        "yes", "now", "then", "than", "as", "so", "very", "just", "also", "only", "even", "still", "already",
+        "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer", "einem", "einen", "und", "oder", "aber",
+        "wenn", "als", "wie", "so", "auch", "nur", "noch", "schon", "sehr", "mehr", "viel", "viele", "wird", "werden",
+        "ist", "sind", "war", "waren", "hat", "haben", "wurde", "wurden", "nicht", "kein", "auch", "beim", "vom", "zum", "zur",
+    )
 
     /** Words never learned from or to: digits, number words and negations are meaning, not spelling. */
     private fun risky(word: String): Boolean {

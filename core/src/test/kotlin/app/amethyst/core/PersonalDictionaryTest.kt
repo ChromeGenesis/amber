@@ -98,18 +98,25 @@ class PersonalDictionaryTest {
     }
 
     @Test
-    fun `a word corrected in the field is learned as an exact replacement`() {
+    fun `a first correction is a hint, the same correction again promotes it to a replacement`() {
         val learned = PersonalDictionary.learn(
             "Please check the thread mom dashboard today.",
             "Please check the Trademum Insight dashboard today.",
         )
         assertEquals(listOf("thread mom" to "Trademum Insight"), learned)
-        val entries = PersonalDictionary.withLearned(emptyList(), learned)
+        val once = PersonalDictionary.withLearned(emptyList(), learned, now = 1_000L)
         assertEquals(
-            listOf(DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = true)),
-            entries,
+            listOf(DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = false, learned = true, times = 1, lastSeen = 1_000L)),
+            once,
         )
-        assertEquals("Call Trademum Insight please", PersonalDictionary.apply("Call thread mom please", entries))
+        // A hint never replaces by itself; the cleanup model may use it from context.
+        assertEquals("Call thread mom please", PersonalDictionary.apply("Call thread mom please", once))
+        val twice = PersonalDictionary.withLearned(once, learned, now = 2_000L)
+        assertEquals(
+            listOf(DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = true, learned = true, times = 2, lastSeen = 2_000L)),
+            twice,
+        )
+        assertEquals("Call Trademum Insight please", PersonalDictionary.apply("Call thread mom please", twice))
     }
 
     @Test
@@ -124,21 +131,47 @@ class PersonalDictionaryTest {
     }
 
     @Test
+    fun `grammar swaps and wording changes never learn`() {
+        // Common words on both sides: grammar, not vocabulary.
+        assertTrue(PersonalDictionary.learn("put it over their now", "put it over there now").isEmpty())
+        assertTrue(PersonalDictionary.learn("send it to Anna today", "send it too Anna today").isEmpty())
+        // A distant spelling is a rewording, not a mishearing.
+        assertTrue(PersonalDictionary.learn("please forward the note today", "please send the note today").isEmpty())
+        assertTrue(PersonalDictionary.learn("forward the invoice please", "send the invoice please").isEmpty())
+    }
+
+    @Test
     fun `a learned correction joins an existing term, and undo takes its heard form back out`() {
         val entries = PersonalDictionary.withLearned(
             listOf(DictionaryEntry("Trademum Insight")),
             listOf("thread mom" to "Trademum Insight", "AMBA" to "Amber"),
+            now = 1_000L,
         )
+        // Joined as a hint first: the hand-made term keeps its own correct flag.
         assertEquals(
-            DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = true),
+            DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = false, learned = true, times = 1, lastSeen = 1_000L),
             entries.first { it.term == "Trademum Insight" },
         )
         val undone = PersonalDictionary.withoutHeard(entries, listOf("thread mom"))
         assertEquals(
-            DictionaryEntry("Trademum Insight", emptyList(), correct = false),
+            DictionaryEntry("Trademum Insight", emptyList(), correct = false, learned = true, times = 1, lastSeen = 1_000L),
             undone.first { it.term == "Trademum Insight" },
         )
         assertTrue(PersonalDictionary.containsHeard("call Thread Mom now", "thread mom"))
         assertFalse(PersonalDictionary.containsHeard("nothing here", "thread mom"))
+    }
+
+    @Test
+    fun `learned entries are capped and stale candidates decay, hand-made entries never do`() {
+        val many = (1..60).map { DictionaryEntry("Term$it", listOf("heard$it"), learned = true, times = 1, lastSeen = 5_000L) }
+        val capped = PersonalDictionary.withLearned(many, emptyList(), now = 6_000L)
+        assertEquals(PersonalDictionary.MAX_LEARNED, capped.size)
+        val stale = listOf(
+            DictionaryEntry("Old", listOf("oold"), learned = true, times = 1, lastSeen = 1L),
+            DictionaryEntry("HandMade", listOf("handmade"), correct = false, lastSeen = 1L),
+            DictionaryEntry("Promoted", listOf("promooted"), correct = true, learned = true, times = 2, lastSeen = 1L),
+        )
+        val after = PersonalDictionary.withLearned(stale, emptyList(), now = PersonalDictionary.CANDIDATE_MAX_AGE_MS + 10L)
+        assertEquals(listOf("HandMade", "Promoted"), after.map { it.term })
     }
 }

@@ -315,26 +315,35 @@ class Graph(private val app: Application) {
         LearnWatcher(
             onLearned = { learned ->
                 appScope.launch {
+                    // Feedback only when a correction is promoted to an exact replacement:
+                    // a first sighting stays a silent hint, so learning never nags.
+                    var promoted: List<Pair<String, String>> = emptyList()
                     settingsStore.update { current ->
-                        current.copy(
-                            personalDictionary = PersonalDictionary.withLearned(
-                                current.personalDictionary, learned,
-                            ),
-                        )
+                        val after = PersonalDictionary.withLearned(current.personalDictionary, learned)
+                        promoted = learned.filter { (heard, preferred) ->
+                            val wasExact = current.personalDictionary.any { entry ->
+                                entry.correct && entry.term.equals(preferred, ignoreCase = true) &&
+                                    entry.heard.any { it.equals(heard, ignoreCase = true) }
+                            }
+                            val isExact = after.any { entry ->
+                                entry.correct && entry.term.equals(preferred, ignoreCase = true) &&
+                                    entry.heard.any { it.equals(heard, ignoreCase = true) }
+                            }
+                            isExact && !wasExact
+                        }
+                        current.copy(personalDictionary = after)
                     }
-                    // Visible feedback even without the notification permission: a toast
-                    // names the learning at once; the notification adds Undo where allowed.
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        val first = learned.firstOrNull()
-                        if (first != null) {
+                    if (promoted.isNotEmpty()) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            val first = promoted.first()
                             android.widget.Toast.makeText(
                                 app,
                                 app.getString(R.string.learned_toast, first.first, first.second),
                                 android.widget.Toast.LENGTH_SHORT,
                             ).show()
                         }
+                        LearnedNotifier(app).post(promoted)
                     }
-                    LearnedNotifier(app).post(learned)
                 }
             },
             enabled = { settings.value.learnFromCorrections },

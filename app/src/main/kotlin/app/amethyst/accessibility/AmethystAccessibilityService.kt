@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
  * Both jobs need an accessibility service, and both are the reason the permission is asked
  * for - the overlay is a TYPE_ACCESSIBILITY_OVERLAY, which avoids a second "draw over other
  * apps" grant, and the insertion needs window content access. Events are inspected for
- * which app and field currently have focus - and, for ten minutes after an insertion, for
+ * which app and field currently have focus - and, for three minutes after an insertion, for
  * a word corrected in that same field (dictionary learning; the disclosure names it).
  */
 class AmethystAccessibilityService : AccessibilityService() {

@@ -12,7 +12,9 @@ import app.amethyst.core.text.PersonalDictionary
  * and the correction is remembered (with a short Undo notification; see LearnedNotifier).
  *
  * How it stays cheap and safe: the watcher is armed by an insertion ([onInserted]) for
- * one app and ten minutes. Text-changed events for other apps, or after the window,
+ * one app and three minutes - corrections land right after dictating, and a long window
+ * only catches later unrelated edits in the same field. Text-changed events for other
+ * apps, or after the window,
  * return at once. While armed, the field's text after our own insertion settles becomes
  * the baseline; later edits are diffed against it only after a short quiet spell (the
  * user typing a replacement word by word is one correction, not twenty events). A diff
@@ -133,7 +135,7 @@ class LearnWatcher(
 
     private companion object {
         const val TAG = "Amber"
-        const val WINDOW_MS = 10 * 60 * 1000L
+        const val WINDOW_MS = 3 * 60 * 1000L
         const val SETTLE_MS = 1_200L
         const val QUIET_MS = 1_000L
         const val MAX_FIELD_CHARS = 20_000
