@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -49,6 +54,7 @@ import app.amethyst.core.settings.WritingStyle
 import app.amethyst.core.text.ChatCleanup
 import app.amethyst.core.text.DictionaryEntry
 import app.amethyst.core.text.PersonalDictionary
+import app.amethyst.ui.AmberIcons
 import app.amethyst.ui.ChevronRight
 import app.amethyst.ui.ExpandChevron
 import app.amethyst.ui.GhostButton
@@ -140,11 +146,34 @@ private fun CleanupDictionaryCard(
     onUpdateSettings: ((AmethystSettings) -> AmethystSettings) -> Unit,
 ) {
     var editing by remember { mutableStateOf<Int?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var selectedTerms by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val entries = settings.personalDictionary
+
+    fun toggleTerm(term: String) {
+        selectedTerms = if (term in selectedTerms) selectedTerms - term else selectedTerms + term
+    }
 
     SectionCard(
         title = stringResource(R.string.dictionary_title),
         learnMore = stringResource(R.string.dictionary_more),
+        trailing = if (entries.isEmpty()) {
+            null
+        } else {
+            {
+                IconButton(onClick = {
+                    selecting = !selecting
+                    if (!selecting) selectedTerms = emptySet()
+                }) {
+                    Icon(
+                        if (selecting) AmberIcons.Close else AmberIcons.Checklist,
+                        contentDescription = stringResource(R.string.dictionary_select),
+                        tint = if (selecting) AmberPalette.Muted else AmberPalette.Primary,
+                    )
+                }
+            }
+        },
     ) {
         ToggleRow(
             stringResource(R.string.dictionary_learn),
@@ -159,10 +188,22 @@ private fun CleanupDictionaryCard(
                 Modifier
                     .fillMaxWidth()
                     .clip(AmberShapes.Inner)
-                    .clickable { editing = index }
+                    .clickable { if (selecting) toggleTerm(entry.term) else editing = index }
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (selecting) {
+                    Checkbox(
+                        checked = entry.term in selectedTerms,
+                        onCheckedChange = { toggleTerm(entry.term) },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = AmberPalette.Primary,
+                            uncheckedColor = AmberPalette.Muted,
+                            checkmarkColor = AmberPalette.Background,
+                        ),
+                    )
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(entry.term, style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text)
                     val heard = entry.heard.filter { it.isNotBlank() }
@@ -175,7 +216,26 @@ private fun CleanupDictionaryCard(
                         )
                     }
                 }
-                ChevronRight()
+                if (!selecting) ChevronRight()
+            }
+        }
+        if (selecting) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    pluralStringResource(R.plurals.dictionary_selected_count, selectedTerms.size, selectedTerms.size),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = AmberPalette.Text,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { confirmDelete = true }, enabled = selectedTerms.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.dictionary_delete_selected),
+                        color = if (selectedTerms.isNotEmpty()) AmberPalette.Error else AmberPalette.Muted,
+                    )
+                }
             }
         }
         if (entries.size < PersonalDictionary.MAX_ENTRIES) {
@@ -183,6 +243,31 @@ private fun CleanupDictionaryCard(
         } else {
             Hint(stringResource(R.string.dictionary_full, PersonalDictionary.MAX_ENTRIES))
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = AmberPalette.Surface,
+            shape = AmberShapes.Card,
+            title = { Text(stringResource(R.string.dictionary_delete_selected), color = AmberPalette.Text) },
+            text = { Hint(stringResource(R.string.dictionary_delete_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onUpdateSettings { current ->
+                        current.copy(
+                            personalDictionary = current.personalDictionary.filterNot { it.term in selectedTerms },
+                        )
+                    }
+                    selectedTerms = emptySet()
+                    selecting = false
+                }) { Text(stringResource(R.string.remove), color = AmberPalette.Error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
+            },
+        )
     }
 
     val index = editing ?: return

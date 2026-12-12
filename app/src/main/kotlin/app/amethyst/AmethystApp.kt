@@ -334,13 +334,34 @@ class Graph(private val app: Application) {
                         current.copy(personalDictionary = after)
                     }
                     if (promoted.isNotEmpty()) {
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            val first = promoted.first()
-                            android.widget.Toast.makeText(
-                                app,
-                                app.getString(R.string.learned_toast, first.first, first.second),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                        // The bubble chip is the cancel surface: five seconds, tap to undo,
+                        // no notification permission needed. The toast is only the fallback
+                        // for when no bubble is attached; the notification keeps its Undo
+                        // action for everyone who allows notifications.
+                        val first = promoted.first()
+                        val chipShown = accessibilityService?.showLearnedChip(
+                            app.getString(R.string.learned_entry, first.first, first.second),
+                        ) {
+                            appScope.launch {
+                                settingsStore.update { current ->
+                                    current.copy(
+                                        personalDictionary = PersonalDictionary.withoutHeard(
+                                            current.personalDictionary,
+                                            promoted.map { it.first },
+                                        ),
+                                    )
+                                }
+                                LearnedNotifier(app).cancel()
+                            }
+                        } ?: false
+                        if (!chipShown) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                android.widget.Toast.makeText(
+                                    app,
+                                    app.getString(R.string.learned_toast, first.first, first.second),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         }
                         LearnedNotifier(app).post(promoted)
                     }

@@ -155,4 +155,11 @@
     <string name="snippets_add">Textbaustein hinzufügen</string>
     <string name="snippets_trigger">Auslöse-Satz</string>
     <string name="snippets_text">Einzufügender Text</string>
+    <string name="dictionary_select">Wörter auswählen</string>
+    <string name="dictionary_delete_selected">Ausgewählte löschen</string>
+    <string name="dictionary_delete_confirm">Die ausgewählten Wörter löschen? Das lässt sich nicht rückgängig machen.</string>
+    <plurals name="dictionary_selected_count">
+        <item quantity="one">%d Wort ausgewählt</item>
+        <item quantity="other">%d Wörter ausgewählt</item>
+    </plurals>
 </resources>

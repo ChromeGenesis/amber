@@ -287,6 +287,13 @@ class AmethystAccessibilityService : AccessibilityService() {
     /** Where the bubble is while it shows; a voice command's gesture keeps clear of it. */
     fun bubbleFrame(): Box? = bubble?.frame()
 
+    /**
+     * The learned-correction chip over the bubble, five seconds, tap to cancel the
+     * learning. False when no bubble is attached; the caller falls back to the toast.
+     */
+    fun showLearnedChip(text: String, onCancel: () -> Unit): Boolean =
+        bubble?.showLearnedChip(text, onCancel) ?: false
+
     /** Out of sight for a screenshot taken by voice, and back. Main thread. */
     fun hideBubbleForCapture(hidden: Boolean) {
         bubble?.setHiddenForCapture(hidden)

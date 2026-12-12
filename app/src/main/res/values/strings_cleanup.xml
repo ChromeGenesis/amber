@@ -155,4 +155,11 @@
     <string name="snippets_add">Add snippet</string>
     <string name="snippets_trigger">Trigger phrase</string>
     <string name="snippets_text">Text to insert</string>
+    <string name="dictionary_select">Select words</string>
+    <string name="dictionary_delete_selected">Delete selected</string>
+    <string name="dictionary_delete_confirm">Delete the selected words? This cannot be undone.</string>
+    <plurals name="dictionary_selected_count">
+        <item quantity="one">%d word selected</item>
+        <item quantity="other">%d words selected</item>
+    </plurals>
 </resources>

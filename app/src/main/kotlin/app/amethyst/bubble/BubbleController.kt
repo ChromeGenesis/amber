@@ -96,6 +96,19 @@ class BubbleController(
 
     /** The quick menu, in a window of its own that takes no touches; on the screen while it is open. */
     private val menuView = QuickMenuView(service)
+
+    /** The learned-correction chip: a touchable pill above the bubble, five seconds. */
+    private val chipView = LearnChipView(service)
+    private var chipParams: WindowManager.LayoutParams? = null
+    private val chipHide = Runnable { hideLearnedChip() }
+    private val chipTicker = object : Runnable {
+        override fun run() {
+            if (chipView.visibility != View.VISIBLE) return
+            positionChip()
+            chipView.invalidate()
+            chipView.postDelayed(this, 100L)
+        }
+    }
     private var menuParams: WindowManager.LayoutParams? = null
 
     /** The open menu's slots, as they were when it opened. */
@@ -191,6 +204,7 @@ class BubbleController(
         // buttons fly out from under it, and the sparks rise from behind its disc.
         attachMenu(windows)
         attachSparks(windows, layoutParams)
+        attachChip(windows, layoutParams)
         try {
             windows.addView(view, layoutParams)
             params = layoutParams
@@ -202,6 +216,8 @@ class BubbleController(
             sparkParams = null
             menuParams?.let { runCatching { windows.removeView(menuView) } }
             menuParams = null
+            chipParams?.let { runCatching { windows.removeView(chipView) } }
+            chipParams = null
             return
         }
     }
@@ -266,6 +282,81 @@ class BubbleController(
         }
     }
 
+    /**
+     * The learned chip's window: touchable, above the bubble, added under it like the
+     * sparks so the disc stays on top. Invisible until a correction is promoted.
+     */
+    private fun attachChip(windows: WindowManager, bubble: WindowManager.LayoutParams) {
+        val chip = WindowManager.LayoutParams(
+            dp(CHIP_WIDTH_DP),
+            dp(CHIP_HEIGHT_DP),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            screenCoordinates()
+        }
+        chipView.visibility = View.INVISIBLE
+        try {
+            windows.addView(chipView, chip)
+            chipParams = chip
+        } catch (e: Exception) {
+            // The bubble works without its chip: learning feedback falls back to the toast.
+            Log.w(TAG, "could not attach the learn chip", e)
+        }
+    }
+
+    /** The chip over the bubble - or under it near the top edge - clamped on screen. */
+    private fun positionChip(): Boolean {
+        val chip = chipParams ?: return false
+        val bubble = params ?: return false
+        val (screenW, _) = screenSize()
+        val gap = dp(10)
+        val x = (bubble.x + bubble.width / 2 - chip.width / 2).coerceIn(0, (screenW - chip.width).coerceAtLeast(0))
+        val above = bubble.y - chip.height - gap
+        val y = if (above >= 0) above else bubble.y + bubble.height + gap
+        if (chip.x == x && chip.y == y) return false
+        chip.x = x
+        chip.y = y
+        if (attached && chipView.isAttachedToWindow) {
+            runCatching { windowManager?.updateViewLayout(chipView, chip) }
+        }
+        return true
+    }
+
+    /**
+     * Shows the learned chip for [LearnChipView.DURATION_MS]; a tap anywhere on it runs
+     * [onCancel] and takes the chip away. False when the bubble is not attached, so the
+     * caller can fall back to the toast.
+     */
+    fun showLearnedChip(text: String, onCancel: () -> Unit): Boolean {
+        if (!attached || chipParams == null) return false
+        chipView.text = text
+        chipView.deadline = android.os.SystemClock.elapsedRealtime() + LearnChipView.DURATION_MS
+        chipView.setOnClickListener {
+            hideLearnedChip()
+            onCancel()
+        }
+        positionChip()
+        chipView.visibility = View.VISIBLE
+        chipView.invalidate()
+        chipView.removeCallbacks(chipHide)
+        chipView.removeCallbacks(chipTicker)
+        chipView.postDelayed(chipHide, LearnChipView.DURATION_MS)
+        chipView.post(chipTicker)
+        return true
+    }
+
+    private fun hideLearnedChip() {
+        chipView.removeCallbacks(chipHide)
+        chipView.removeCallbacks(chipTicker)
+        chipView.visibility = View.INVISIBLE
+    }
+
     /** Same column as the bubble, reaching [Fire.SPARK_HEADROOM] bubble sizes above it. */
     private fun followBubble(sparks: WindowManager.LayoutParams, bubble: WindowManager.LayoutParams): Boolean {
         val headroom = (bubble.width * Fire.SPARK_HEADROOM).roundToInt()
@@ -305,6 +396,12 @@ class BubbleController(
         if (!attached) return
         runCatching { windowManager?.removeView(view) }
             .onFailure { Log.w(TAG, "bubble already gone", it) }
+        chipView.removeCallbacks(chipHide)
+        chipView.removeCallbacks(chipTicker)
+        if (chipParams != null) {
+            runCatching { windowManager?.removeView(chipView) }
+                .onFailure { Log.w(TAG, "learn chip overlay already gone", it) }
+        }
         if (sparkParams != null) {
             runCatching { windowManager?.removeView(sparkView) }
                 .onFailure { Log.w(TAG, "spark overlay already gone", it) }
@@ -317,6 +414,7 @@ class BubbleController(
         params = null
         sparkParams = null
         menuParams = null
+        chipParams = null
     }
 
     /**
@@ -1008,6 +1106,8 @@ class BubbleController(
         const val HIDE_DELAY_MS = 400L
         const val APPEAR_SPARK_DELAY_MS = 100L
         const val KEYBOARD_GAP_DP = 12
+        const val CHIP_WIDTH_DP = 230
+        const val CHIP_HEIGHT_DP = 48
 
         const val HIDE_TARGET_DP = 64
 
