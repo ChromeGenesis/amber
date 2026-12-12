@@ -296,14 +296,34 @@ private fun CleanupDictionaryCard(
         existing = entries,
         editing = index.takeIf { it >= 0 },
         onSave = { saved ->
-            val updated = entries.toMutableList()
-            if (index >= 0) updated[index] = saved else updated += saved
-            onUpdateSettings { it.copy(personalDictionary = PersonalDictionary.sanitized(updated)) }
+            // Applied to the list as it stands now, matched by the term being edited:
+            // a snapshot taken when the dialog opened would lose entries learned
+            // in the meantime, and an index could point at the wrong word entirely.
+            val originalTerm = entry?.term
+            onUpdateSettings { current ->
+                val list = current.personalDictionary.toMutableList()
+                val at = if (originalTerm != null) {
+                    list.indexOfFirst { it.term.equals(originalTerm, ignoreCase = true) }
+                } else {
+                    -1
+                }
+                if (at >= 0) list[at] = saved else list += saved
+                current.copy(personalDictionary = PersonalDictionary.sanitized(list))
+            }
             editing = null
         },
         onDelete = if (index >= 0) {
+            val term = entry?.term
             {
-                onUpdateSettings { current -> current.copy(personalDictionary = entries.filterIndexed { i, _ -> i != index }) }
+                if (term != null) {
+                    onUpdateSettings { current ->
+                        current.copy(
+                            personalDictionary = current.personalDictionary.filterNot {
+                                it.term.equals(term, ignoreCase = true)
+                            },
+                        )
+                    }
+                }
                 editing = null
             }
         } else {
