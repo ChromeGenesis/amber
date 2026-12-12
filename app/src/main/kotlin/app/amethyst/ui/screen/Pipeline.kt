@@ -1,6 +1,8 @@
 package app.amethyst.ui.screen
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -140,6 +142,7 @@ private const val ADDITION_SAVE_MS = 600L
  * turns a hint into an exact replacement. Always on the Cleanup page - a name the recognizer
  * keeps missing is not an advanced setting.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CleanupDictionaryCard(
     settings: AmethystSettings,
@@ -188,15 +191,24 @@ private fun CleanupDictionaryCard(
                 Modifier
                     .fillMaxWidth()
                     .clip(AmberShapes.Inner)
-                    .clickable { if (selecting) toggleTerm(entry.term) else editing = index }
+                    .combinedClickable(
+                        onClick = { if (selecting) toggleTerm(entry.term) else editing = index },
+                        onLongClick = {
+                            if (!selecting) {
+                                selecting = true
+                                toggleTerm(entry.term)
+                            }
+                        },
+                    )
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (selecting) {
+                    // Visual only: the row handles the tap, so the checkbox never toggles twice.
                     Checkbox(
                         checked = entry.term in selectedTerms,
-                        onCheckedChange = { toggleTerm(entry.term) },
+                        onCheckedChange = null,
                         colors = CheckboxDefaults.colors(
                             checkedColor = AmberPalette.Primary,
                             uncheckedColor = AmberPalette.Muted,
@@ -255,13 +267,16 @@ private fun CleanupDictionaryCard(
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    onUpdateSettings { current ->
-                        current.copy(
-                            personalDictionary = current.personalDictionary.filterNot { it.term in selectedTerms },
-                        )
-                    }
+                    // Snapshot first: the settings transform runs later, on the store's
+                    // thread, and must not read the selection after it was cleared here.
+                    val toDelete = selectedTerms
                     selectedTerms = emptySet()
                     selecting = false
+                    onUpdateSettings { current ->
+                        current.copy(
+                            personalDictionary = current.personalDictionary.filterNot { it.term in toDelete },
+                        )
+                    }
                 }) { Text(stringResource(R.string.remove), color = AmberPalette.Error) }
             },
             dismissButton = {
