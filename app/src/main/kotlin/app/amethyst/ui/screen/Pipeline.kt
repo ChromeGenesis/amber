@@ -165,7 +165,15 @@ private fun CleanupDictionaryCard(
     var selecting by remember { mutableStateOf(false) }
     var selectedTerms by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val entries = settings.personalDictionary
+    // Newest first: the latest learned or added word sits at the top, not at the
+    // bottom of a list that only grows. Rows keep their real index for the dialog.
+    val needle = query.trim().lowercase()
+    val displayed = entries.withIndex().reversed().filter { (_, entry) ->
+        needle.isEmpty() || needle in entry.term.lowercase() ||
+            entry.heard.any { needle in it.lowercase() }
+    }
 
     fun toggleTerm(term: String) {
         selectedTerms = if (term in selectedTerms) selectedTerms - term else selectedTerms + term
@@ -198,8 +206,24 @@ private fun CleanupDictionaryCard(
             onChange = { on -> onUpdateSettings { it.copy(learnFromCorrections = on) } },
         )
         if (entries.isEmpty()) Hint(stringResource(R.string.dictionary_empty))
-        entries.forEachIndexed { index, entry ->
-            if (index > 0) RowDivider()
+        if (entries.isNotEmpty()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.dictionary_search)) },
+                singleLine = true,
+                shape = AmberShapes.Inner,
+                colors = fieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (needle.isNotEmpty() && displayed.isEmpty()) {
+            Hint(stringResource(R.string.dictionary_search_none, query.trim()))
+        }
+        displayed.forEachIndexed { displayIndex, indexed ->
+            val index = indexed.index
+            val entry = indexed.value
+            if (displayIndex > 0) RowDivider()
             Row(
                 Modifier
                     .fillMaxWidth()

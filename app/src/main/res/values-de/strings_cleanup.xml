@@ -113,7 +113,9 @@
         <item quantity="one">%d Diktat</item>
         <item quantity="other">%d Diktate</item>
     </plurals>
-    <string name="dictionary_title">Persönliches Wörterbuch</string>
+        <string name="dictionary_search">Wörterbuch durchsuchen</string>
+    <string name="dictionary_search_none">Kein Wort passt zu „%1$s“.</string>
+<string name="dictionary_title">Persönliches Wörterbuch</string>
     <string name="dictionary_subtitle">Namen und Begriffe, die die Bereinigung so schreiben soll.</string>
     <string name="dictionary_more">Ein Wort oder Begriff zeigt der Spracherkennung und der Bereinigung die Schreibweise, die du willst. Trage ein, was die Erkennung stattdessen schreibt, getrennt durch Kommas - die Bereinigung kann das Richtige aus dem Zusammenhang wählen. Schalte „Immer ersetzen“ nur für eine falsche Schreibweise ein, die du wirklich gesehen hast, denn eine Ersetzung liest den Satz nicht. Halte die Liste kurz: ein paar Namen, die immer wieder falsch ankommen, sind besser als jedes Wort, das du sagen könntest.</string>
     <string name="dictionary_empty">Noch keine Wörter.</string>

@@ -113,7 +113,9 @@
         <item quantity="one">%d dictation</item>
         <item quantity="other">%d dictations</item>
     </plurals>
-    <string name="dictionary_title">Personal dictionary</string>
+        <string name="dictionary_search">Search dictionary</string>
+    <string name="dictionary_search_none">No word matches “%1$s”.</string>
+<string name="dictionary_title">Personal dictionary</string>
     <string name="dictionary_subtitle">Names and terms the cleanup should spell your way.</string>
     <string name="dictionary_more">A word or term teaches the recognizer and the cleanup the spelling you want. Add what the recognizer writes instead, separated by commas, and the cleanup can pick the right one from context; switch on \"Replace every time\" only for a wrong spelling you have actually seen, because a replacement does not look at the sentence. Keep the list short: a few names that keep coming out wrong beat a list of every word you might say.</string>
     <string name="dictionary_empty">No words yet.</string>
