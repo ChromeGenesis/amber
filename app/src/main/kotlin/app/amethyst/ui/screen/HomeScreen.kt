@@ -91,6 +91,7 @@ fun HomeScreen(
     onOpenCleanup: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenHistory: () -> Unit = {},
+    onOpenPrompts: () -> Unit = {},
     onOpenActiveEngine: () -> Unit,
     onInstallLanguage: () -> Unit,
     onUseLocalWhisper: () -> Unit,
@@ -145,6 +146,14 @@ fun HomeScreen(
                 stringResource(R.string.settings_history_summary),
                 icon = AmberIcons.History,
                 onClick = onOpenHistory,
+            )
+            RowDivider()
+            RowDivider()
+            NavRow(
+                stringResource(R.string.home_prompts_title),
+                stringResource(R.string.home_prompts_summary),
+                icon = AmberIcons.TextFields,
+                onClick = onOpenPrompts,
             )
             RowDivider()
             NavRow(

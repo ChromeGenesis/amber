@@ -129,7 +129,20 @@ fun CleanupScreen(
             LearnMore(stringResource(R.string.cleanup_who_more))
         }
         CleanupDictionaryCard(settings, access.onUpdateSettings)
-        CleanupInstructionCard(settings, access.onUpdateSettings)
+        // The instructions and the prompt live on their own page now, one tap from
+        // Home under Your words - not at the bottom of this page.
+    }
+}
+
+/** Your own instructions and the system prompt they end up in, on one page. */
+@Composable
+fun PromptsScreen(
+    settings: AmethystSettings,
+    onUpdateSettings: ((AmethystSettings) -> AmethystSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SubPage(modifier) {
+        CleanupInstructionCard(settings, onUpdateSettings)
         CleanupPromptCard(settings)
     }
 }

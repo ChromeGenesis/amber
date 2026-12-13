@@ -90,6 +90,7 @@ import app.amethyst.ui.screen.AppStylesScreen
 import app.amethyst.ui.screen.BubbleScreen
 import app.amethyst.ui.screen.CleanupAccess
 import app.amethyst.ui.screen.CleanupScreen
+import app.amethyst.ui.screen.PromptsScreen
 import app.amethyst.ui.screen.DiagnosticsScreen
 import app.amethyst.ui.screen.EngineDetailScreen
 import app.amethyst.ui.screen.FallbackScreen
@@ -387,6 +388,7 @@ private fun Screen.title(): String = when (this) {
             SettingsPage.COMMANDS -> R.string.settings_voice_commands
             SettingsPage.HISTORY -> R.string.settings_history
             SettingsPage.SNIPPETS -> R.string.settings_snippets
+            SettingsPage.PROMPTS -> R.string.home_prompts_title
             SettingsPage.STATS -> R.string.settings_statistics
             SettingsPage.RELIABILITY -> R.string.settings_reliability
             SettingsPage.DIAGNOSTICS -> R.string.settings_diagnostics
@@ -650,6 +652,7 @@ private fun AmethystScreens(
                         onOpenCleanup = { open(Screen.Page(SettingsPage.CLEANUP)) },
                         onOpenStats = { open(Screen.Page(SettingsPage.STATS)) },
                         onOpenHistory = { open(Screen.Page(SettingsPage.HISTORY)) },
+                        onOpenPrompts = { open(Screen.Page(SettingsPage.PROMPTS)) },
                         onOpenActiveEngine = { open(Screen.EngineDetail(settings.activeEngineId)) },
                         onInstallLanguage = { onInstallLanguage(settings.activeEngine?.let(LanguageList::forDictation)) },
                         onUseLocalWhisper = {
@@ -722,6 +725,7 @@ private fun AmethystScreens(
                             SettingsPage.COMMANDS -> VoiceCommandsScreen(settings, ::updateSettings)
                             SettingsPage.HISTORY -> HistoryScreen(graph)
                             SettingsPage.SNIPPETS -> SnippetsScreen(settings, ::updateSettings)
+                            SettingsPage.PROMPTS -> PromptsScreen(settings, ::updateSettings)
                             SettingsPage.STATS -> StatsScreen(
                                 settings = settings,
                                 stats = stats,
