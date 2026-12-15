@@ -48,6 +48,15 @@ class ChunkedTranscription(
     var chunkCount: Int = 0
         private set
 
+    /**
+     * Chunks skipped because nothing was recognized in them - a pause, a cough, or a
+     * chunk the engine judged silence. Counted separately because a skipped chunk that
+     * held quiet speech is a lost paragraph, and lost paragraphs must be visible in the
+     * diagnostics instead of silent.
+     */
+    var skippedChunks: Int = 0
+        private set
+
     private val worker = scope.launch {
         for (chunk in queue) {
             if (failure == null) transcribe(chunk)
@@ -125,7 +134,11 @@ class ChunkedTranscription(
                 weakestTrust = listOfNotNull(weakestTrust, transcript.trustLevel).maxByOrNull { it.strictness }
             },
             onFailure = { error ->
-                if ((error as? SttFailure)?.nothingRecognized != true) failure = error
+                if ((error as? SttFailure)?.nothingRecognized == true) {
+                    skippedChunks++
+                } else {
+                    failure = error
+                }
             },
         )
     }

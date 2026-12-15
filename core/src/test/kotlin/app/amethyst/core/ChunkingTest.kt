@@ -162,6 +162,7 @@ class ChunkingTest {
         chunked.submit(audio(10))
         chunked.submit(audio(10))
         assertEquals("Hallo du", chunked.finish(audio(10), audio(30)).getOrThrow().text)
+        assertEquals(1, chunked.skippedChunks, "a skipped chunk is counted, never silent")
     }
 
     @Test

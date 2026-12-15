@@ -39,6 +39,7 @@ internal class RunTrace(val route: String) {
 
     /** How many parts the recording was recognized in; 0 means in one piece. */
     var chunks = 0
+    var skippedChunks = 0
 
     /** What the cleanup model did, when one is chosen. */
     var cleanup: String? = null
@@ -124,7 +125,8 @@ internal class RunTrace(val route: String) {
                 null -> ""
             }
             // With chunks this is only the wait after the stop - the rest ran while speaking.
-            val parts = if (chunks > 0) " after stop, $chunks chunks" else ""
+            val skipped = if (skippedChunks > 0) ", $skippedChunks skipped" else ""
+            val parts = if (chunks > 0) " after stop, $chunks chunks$skipped" else ""
             add("recognition ${ms(transcribingTo - transcribingFrom)}$parts$warm")
         }
         if (waitedForFocus > 0) add("focus wait ${ms(waitedForFocus)}")

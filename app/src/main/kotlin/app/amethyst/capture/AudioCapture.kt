@@ -155,10 +155,13 @@ class AudioCapture(private val sampleRate: Int = PcmAudio.DEFAULT_SAMPLE_RATE) {
                     is VadDecision.Stop -> return@withContext Outcome.Captured(
                         audio = recorded.build(),
                         reason = decision.reason,
+                        // The tail goes out whenever audio remains after the last cut,
+                        // speech or not by the planner's lights: quiet speech under the
+                        // voice threshold after the final pause must not vanish here.
+                        // A pure-silence tail costs one chunk call and is skipped there.
                         tail = when {
                             planner == null || chunks == 0 -> null
-                            planner.speechSinceCut -> recorded.slice(planner.chunkStart)
-                            else -> null
+                            else -> recorded.slice(planner.chunkStart).takeIf { it.durationMs > 0 }
                         },
                         chunks = chunks,
                     )

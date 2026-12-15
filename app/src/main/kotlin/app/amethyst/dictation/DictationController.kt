@@ -957,7 +957,7 @@ class DictationController(
                 var passes = 1
                 var tookOver: ReadyFallback.Outcome.Local? = null
                 val result = when {
-                    chunking -> chunked!!.finish(outcome.tail, outcome.audio).also { trace?.chunks = chunked.chunkCount }
+                    chunking -> chunked!!.finish(outcome.tail, outcome.audio).also { trace?.chunks = chunked.chunkCount; trace?.skippedChunks = chunked.skippedChunks }
                     command -> recognizeCommand(engine, outcome.audio, options, appLabels).also { passes = it.passes }.result
                     ready != null -> when (val race = raceWithPrepared(engine, serverOptions, outcome, ready, uploadMs + recognizeMs)) {
                         is ReadyFallback.Outcome.Server -> race.result
