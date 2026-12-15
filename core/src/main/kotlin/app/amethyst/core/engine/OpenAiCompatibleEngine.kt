@@ -2,6 +2,7 @@ package app.amethyst.core.engine
 
 import app.amethyst.core.audio.PcmAudio
 import app.amethyst.core.engine.whisper.WhisperInput
+import app.amethyst.core.engine.whisper.WhisperOutput
 import app.amethyst.core.net.HttpBody
 import app.amethyst.core.net.HttpRequest
 import app.amethyst.core.net.HttpResponse
@@ -83,6 +84,18 @@ class OpenAiCompatibleEngine(
             )
         }
 
+        // Digital silence never reaches the server: Whisper invents stock subtitle
+        // phrases ("Thanks for watching") for audio at this level instead of hearing
+        // nothing, and a room-tone recording of a missed tap is exactly that audio.
+        if (audio.samples.isEmpty() || audio.rms() < SILENCE_RMS) {
+            return Result.failure(
+                SttFailure(
+                    problem = Problem.NothingRecognized,
+                    technical = "audio level is digital silence",
+                ),
+            )
+        }
+
         val prompt = listOfNotNull(options.vocabularyHint, options.precedingText)
             .filter { it.isNotBlank() }
             .joinToString(" ")
@@ -151,11 +164,19 @@ class OpenAiCompatibleEngine(
             )
         }
 
-        if (parsed.text.isBlank()) {
+        // The local Whisper path has always filtered these; the server path now does
+        // too. A silent or noise-only recording comes back as a burned-in subtitle
+        // phrase, and filtering it here keeps the chunked path's empty-chunk rule
+        // and the nothing-heard message working exactly as for empty text.
+        if (parsed.text.isBlank() || WhisperOutput.isHallucination(parsed.text)) {
             return Result.failure(
                 SttFailure(
                     problem = Problem.NothingRecognized,
-                    technical = "engine returned empty text",
+                    technical = if (parsed.text.isBlank()) {
+                        "engine returned empty text"
+                    } else {
+                        "engine returned a silence hallucination"
+                    },
                     statusCode = response.code,
                 ),
             )
@@ -220,6 +241,13 @@ class OpenAiCompatibleEngine(
     }
 
     companion object {
+        /**
+         * Below this RMS the audio is digital silence (the loudness normalisation in
+         * the capture treats 1.0 as zero). Real speech, even quiet speech at a phone
+         * microphone, measures orders of magnitude above it.
+         */
+        const val SILENCE_RMS = 1.0
+
         /** Upload plus recognition: a minute of headroom on top of the audio's own length. */
         fun requestTimeoutMs(audioMs: Long): Long = 60_000 + audioMs
 

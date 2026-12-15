@@ -456,7 +456,7 @@ class AmberCatalogTest {
                 id = own.id, displayName = own.displayName, baseUrl = own.baseUrl!!, modelId = model, transport = transport,
                 capabilities = EngineCapabilities(TrustLevel.CLOUD, needsApiKey = false),
             )
-            engine.transcribe(PcmAudio(ShortArray(16_000)), TranscribeOptions()).getOrThrow()
+            engine.transcribe(PcmAudio(ShortArray(16_000) { (it % 500).toShort() }), TranscribeOptions()).getOrThrow()
             val parts = assertIs<HttpBody.Multipart>(transport.requests.single().body).parts
             assertEquals(model, parts.filterIsInstance<MultipartPart.Field>().single { it.name == "model" }.value)
         }

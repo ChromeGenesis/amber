@@ -81,7 +81,7 @@ class CleartextGuardTest {
             transport = OkHttpTransport(everythingPublic),
             capabilities = EngineCapabilities(TrustLevel.CLOUD, needsApiKey = false),
         )
-        val failure = assertIs<SttFailure>(engine.transcribe(PcmAudio(ShortArray(16_000))).exceptionOrNull())
+        val failure = assertIs<SttFailure>(engine.transcribe(PcmAudio(ShortArray(16_000) { (it % 500).toShort() })).exceptionOrNull())
         assertEquals(Problem.UnencryptedRefused, failure.problem)
         // Recognizing it on the phone instead would hide a setting the user has to fix.
         assertFalse(failure.serviceUnavailable)

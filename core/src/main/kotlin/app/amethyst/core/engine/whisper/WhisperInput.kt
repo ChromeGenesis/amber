@@ -141,9 +141,22 @@ object WhisperOutput {
     )
 
     fun clean(raw: String): String {
-        val text = raw.replace(annotation, " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-        return if (hallucinations.any { it.matches(text) }) "" else text
+        val text = normalized(raw)
+        return if (isHallucination(text)) "" else text
     }
+
+    /**
+     * Whether [raw] is nothing but a known silence hallucination, judged on the same
+     * normalised form [clean] uses. The server engines apply this too: the stock phrases
+     * come from the same Whisper family wherever they are hosted, and a Groq or OpenAI
+     * endpoint returns them for silent audio exactly like a local model does.
+     */
+    fun isHallucination(raw: String): Boolean {
+        val text = normalized(raw)
+        return text.isNotEmpty() && hallucinations.any { it.matches(text) }
+    }
+
+    private fun normalized(raw: String): String = raw.replace(annotation, " ")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
 }

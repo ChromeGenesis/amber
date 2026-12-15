@@ -128,6 +128,26 @@ class OpenAiCompatibleEngineTest {
     }
 
     @Test
+    fun `a silence hallucination from the server counts as nothing recognized`() = runTest {
+        val transport = FakeHttpTransport.json("""{"text":"Thanks for watching!"}""")
+        val result = engine(transport).transcribe(audio)
+
+        val failure = assertIs<SttFailure>(result.exceptionOrNull())
+        assertEquals(Problem.NothingRecognized, failure.problem)
+    }
+
+    @Test
+    fun `digital silence is never sent to the server`() = runTest {
+        val transport = FakeHttpTransport.json("""{"text":"never"}""")
+        val silent = PcmAudio(ShortArray(16_000))
+        val result = engine(transport).transcribe(silent)
+
+        val failure = assertIs<SttFailure>(result.exceptionOrNull())
+        assertEquals(Problem.NothingRecognized, failure.problem)
+        assertTrue(transport.requests.isEmpty(), "must not upload silence for the model to dream on")
+    }
+
+    @Test
     fun `refuses to send audio when no key is configured`() = runTest {
         val transport = FakeHttpTransport.json("""{"text":"never"}""")
         val result = engine(transport, apiKey = null).transcribe(audio)
