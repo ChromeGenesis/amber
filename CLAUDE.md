@@ -28,8 +28,7 @@ Commits and pull requests carry Fabi's name only:
 
 - no `Co-Authored-By: Claude ...` trailer, no `Claude-Session:` trailer, no "Generated with
   Claude Code" line in PR descriptions or release notes
-- `.claude/settings.json` turns Claude Code's attribution off; `tools/hooks/commit-msg`
-  strips such lines from every commit message as a safety net
+- `tools/hooks/commit-msg` strips such lines from every commit message as a safety net
   (`git config core.hooksPath tools/hooks` once per clone; `git config submodule.recurse true`
   as well, so pulls move the submodules to their pins)
 

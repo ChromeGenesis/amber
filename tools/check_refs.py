@@ -3,8 +3,6 @@ import re, pathlib, sys, collections
 root = pathlib.Path(__file__).resolve().parent.parent
 kt = list(root.rglob('*.kt'))
 kt = [p for p in kt if '/build/' not in str(p)]
-# Agent worktrees under .claude/ are other checkouts of the repo, not this one's sources.
-kt = [p for p in kt if '.claude' not in p.relative_to(root).parts]
 # Submodules are other projects' sources (sherpa-onnx's demo apps have R ids of their own), and
 # app/.cxx holds the native build's copies of some of them.
 kt = [p for p in kt if p.relative_to(root).parts[0] != 'third_party' and '.cxx' not in p.parts]
