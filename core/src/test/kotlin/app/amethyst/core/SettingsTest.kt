@@ -435,7 +435,7 @@ class CaptureTimeoutTest {
             lastCheckFailed = true,
             lastCheckOffline = true,
             latestVersion = "0.24.0",
-            latestUrl = "https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0",
+            latestUrl = "https://github.com/ChromeGenesis/amber/releases/tag/v0.24.0",
             notifiedVersion = "0.24.0",
             dismissedVersion = "0.24.0",
         )

@@ -8,7 +8,7 @@ Apache 2.0 license and NOTICE.
 ## Install
 
 1. Download `amber-0.37.0.apk` from the newest entry on
-   [Releases](https://github.com/ChromeGenesis/flow-dictation/releases/latest). Android 9 or newer.
+   [Releases](https://github.com/ChromeGenesis/amber/releases/latest). Android 9 or newer.
 2. Open it on the phone and allow installing from that source once.
 3. Open Amber and follow the setup: allow the microphone, turn on the accessibility service, and
    add a server speech recognition with your API key. Android's own recognizer remains available
@@ -85,7 +85,7 @@ much, the dictation is inserted as recognized.
 
 A build signed with the release key checks for updates at most once a day, when the home screen
 opens or the accessibility service starts. It makes one anonymous request for
-`https://api.github.com/repos/ChromeGenesis/flow-dictation/releases/latest`, sending only a
+`https://api.github.com/repos/ChromeGenesis/amber/releases/latest`, sending only a
 User-Agent with the installed version. GitHub sees the IP address, that Amber asks, and the
 version. No account, ID, or dictation content is sent. A newer release shows as a notification and
 a home card leading to its release page; downloading and installing stay manual. The check can be
@@ -118,7 +118,7 @@ The version lives in `app/build.gradle.kts` (`versionName`, `versionCode`). To m
 1. Bump both numbers and commit.
 2. Build with `./gradlew :app:assembleRelease` using the release keystore.
 3. Tag `v<version>` and publish a GitHub release on
-   [ChromeGenesis/flow-dictation](https://github.com/ChromeGenesis/flow-dictation/releases) with the
+   [ChromeGenesis/amber](https://github.com/ChromeGenesis/amber/releases) with the
    APK attached as `amber-<version>.apk`. The notes should include the APK's SHA-256 and the
    signer fingerprint.
 

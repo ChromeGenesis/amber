@@ -935,7 +935,7 @@ open class Screenshots {
     private val updateSeen = UpdateSettings(
         lastCheckedAt = NOW - 3 * 3_600_000L,
         latestVersion = "0.24.0",
-        latestUrl = "https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0",
+        latestUrl = "https://github.com/ChromeGenesis/amber/releases/tag/v0.24.0",
         notifiedVersion = "0.24.0",
     )
 
@@ -975,7 +975,7 @@ open class Screenshots {
             dictationState = MutableStateFlow(DictationState.Idle), stats = stats, download = null,
             onStartTest = {}, onStopTest = {}, onOpenRecognition = {}, onOpenCleanup = {}, onOpenStats = {},
             onOpenActiveEngine = {}, onInstallLanguage = {}, onUseLocalWhisper = {},
-            update = UpdateNotice("0.24.0", "https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0"),
+            update = UpdateNotice("0.24.0", "https://github.com/ChromeGenesis/amber/releases/tag/v0.24.0"),
         )
     }
 
