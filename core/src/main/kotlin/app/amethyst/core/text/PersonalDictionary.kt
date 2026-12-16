@@ -5,9 +5,9 @@ import kotlinx.serialization.Serializable
 /**
  * One word of the user's own dictionary.
  *
- * [term] is the spelling the user wants ("Trademum Insight"); it is the one shown in the
+ * [term] is the spelling the user wants ("StarNote Insights"); it is the one shown in the
  * cleanup prompt and, when a wrong spelling is known, the one a correction produces.
- * [heard] holds spellings the recognizer writes instead ("Threadmom"). [correct] decides what
+ * [heard] holds spellings the recognizer writes instead ("StarNote"). [correct] decides what
  * they mean: false - a hint the model may use from context, safe for a form that is also an
  * ordinary phrase; true - an exact replacement, always, only for a spelling the user has
  * really seen wrong.
@@ -108,7 +108,7 @@ object PersonalDictionary {
 
     /**
      * [text] with every known wrong spelling replaced by its term. Whole words, any
-     * capitalization, the term's own spelling kept; longer forms first, so "thread mom" wins
+     * capitalization, the term's own spelling kept; longer forms first, so "star note" wins
      * over "thread"; one pass, so a replacement is never matched again (no chains).
      */
     fun apply(text: String, entries: List<DictionaryEntry>): String {
@@ -158,8 +158,8 @@ object PersonalDictionary {
 
     // --- Learning from a correction typed after a dictation ------------------------------
     //
-    // A word the user replaces in the field right after dictating ("thread mom" ->
-    // "Trademum Insight") is a spelling the recognizer really wrote wrong, so it is
+    // A word the user replaces in the field right after dictating ("star note" ->
+    // "StarNote Insights") is a spelling the recognizer really wrote wrong, so it is
     // learned as an exact replacement ([DictionaryEntry.correct]). [learn] is deliberately
     // narrow: word-for-word replacements (one to three words becoming one to three other
     // words) between the words both texts share. Pure typing, deletions and rewrites
@@ -291,7 +291,7 @@ object PersonalDictionary {
     /**
      * Whether one substitution segment looks like a mishearing rather than an edit of
      * wording. A capitalised name (or a term already in the dictionary) may change word
-     * count freely - "thread mom" heard for "Trademum Insight". Anything else must keep
+     * count freely - "star note" heard for "StarNote Insights". Anything else must keep
      * the word count, stay within a small spelling distance, and stay clear of common
      * words: "their" corrected to "there" is grammar, not vocabulary, and must never
      * become a standing rule.

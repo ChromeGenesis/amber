@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The ten-second window after a correction is learned: a quiet notification names what
- * was learned ("thread mom" -> "Trademum Insight") with an Undo action. Doing nothing
+ * was learned ("star note" -> "StarNote Insights") with an Undo action. Doing nothing
  * keeps the entry - the notification times out on its own; Undo takes the announced
  * heard forms back out. Without the notification permission the entry is simply kept:
  * learning never depends on being able to show it.

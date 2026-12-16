@@ -77,7 +77,7 @@ class ReleaseChannelTest {
     @Test
     fun `the github release key is the github channel, however the fingerprint is spelled`() {
         val key = ReleaseChannel.GITHUB_SIGNER_SHA256
-        assertEquals("c3f69e720b6f195fc0b45dd538a0844e02c196e73b2909fc88d959be96d68e11", key)
+        assertEquals("30d01deaa6d5b755e7c5fbb733fd3aba0160a9ad20bb83107439f551a4a6545e", key)
         assertEquals(ReleaseChannel.GITHUB, ReleaseChannel.of(listOf(key)))
         assertEquals(ReleaseChannel.GITHUB, ReleaseChannel.of(listOf(key.uppercase())))
         assertEquals(ReleaseChannel.GITHUB, ReleaseChannel.of(listOf(key.chunked(2).joinToString(":"))))
@@ -105,20 +105,20 @@ class ReleaseChannelTest {
 
 class GithubReleasesTest {
 
-    private val release = """{"url":"https://api.github.com/repos/EinFabo/amber/releases/1","tag_name":"v0.24.0",
-        "html_url":"https://github.com/EinFabo/amber/releases/tag/v0.24.0","name":"Amber 0.24.0","draft":false,
+    private val release = """{"url":"https://api.github.com/repos/ChromeGenesis/flow-dictation/releases/1","tag_name":"v0.24.0",
+        "html_url":"https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0","name":"Amber 0.24.0","draft":false,
         "prerelease":false,"assets":[{"name":"amber-0.24.0.apk"}],"body":"What changed"}"""
 
     @Test
     fun `the latest release gives its version, page and name`() {
         val parsed = assertNotNull(GithubReleases.parse(release))
-        assertEquals(LatestRelease(AppVersion(0, 24, 0), "https://github.com/EinFabo/amber/releases/tag/v0.24.0", "Amber 0.24.0"), parsed)
+        assertEquals(LatestRelease(AppVersion(0, 24, 0), "https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0", "Amber 0.24.0"), parsed)
     }
 
     @Test
     fun `anything without a valid version is ignored`() {
         assertNull(GithubReleases.parse(release.replace("\"v0.24.0\",", "\"nightly\",")))
-        assertNull(GithubReleases.parse("""{"html_url":"https://github.com/EinFabo/amber/releases/tag/v0.24.0"}"""))
+        assertNull(GithubReleases.parse("""{"html_url":"https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0"}"""))
         assertNull(GithubReleases.parse("""{"tag_name":24}"""))
         assertNull(GithubReleases.parse("""{"message":"API rate limit exceeded"}"""))
         assertNull(GithubReleases.parse("<html>captive portal</html>"))
@@ -134,9 +134,9 @@ class GithubReleasesTest {
 
     @Test
     fun `a page outside this repository's releases is replaced by the releases page`() {
-        for (url in listOf("https://evil.example/amber", "http://github.com/EinFabo/amber/releases/tag/v0.24.0",
-            "https://github.com/someone/else/releases/tag/v0.24.0", "https://github.com/EinFabo/amber.evil/releases")) {
-            val parsed = assertNotNull(GithubReleases.parse(release.replace("https://github.com/EinFabo/amber/releases/tag/v0.24.0", url)))
+        for (url in listOf("https://evil.example/amber", "http://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0",
+            "https://github.com/someone/else/releases/tag/v0.24.0", "https://github.com/ChromeGenesis/flow-dictation.evil/releases")) {
+            val parsed = assertNotNull(GithubReleases.parse(release.replace("https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0", url)))
             assertEquals(GithubReleases.RELEASES_URL, parsed.url, url)
         }
         val missing = assertNotNull(GithubReleases.parse("""{"tag_name":"v0.24.0"}"""))
@@ -151,7 +151,7 @@ class GithubReleasesTest {
         assertEquals(AppVersion(0, 24, 0), assertIs<UpdateFetch.Found>(outcome).release.version)
         val request = transport.requests.single()
         assertEquals("GET", request.method)
-        assertEquals("https://api.github.com/repos/EinFabo/amber/releases/latest", request.url)
+        assertEquals("https://api.github.com/repos/ChromeGenesis/flow-dictation/releases/latest", request.url)
         assertEquals(mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "Amber/0.23.0"), request.headers)
         assertEquals(10_000L, request.timeoutMs)
         assertNull(request.body)
@@ -191,7 +191,7 @@ class UpdatePolicyTest {
     private val day = 24 * hour
     private val now = 1_800_000_000_000L
     private val github = ReleaseChannel.GITHUB
-    private val found = UpdateFetch.Found(LatestRelease(AppVersion(0, 24, 0), "https://github.com/EinFabo/amber/releases/tag/v0.24.0", "Amber 0.24.0"))
+    private val found = UpdateFetch.Found(LatestRelease(AppVersion(0, 24, 0), "https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0", "Amber 0.24.0"))
 
     @Test
     fun `a check is due at most once a day, only on the github build and only while on`() {
@@ -214,7 +214,7 @@ class UpdatePolicyTest {
         assertEquals(now, checked.lastCheckedAt)
         assertFalse(checked.lastCheckFailed)
         assertEquals("0.24.0", checked.latestVersion)
-        assertEquals("https://github.com/EinFabo/amber/releases/tag/v0.24.0", checked.latestUrl)
+        assertEquals("https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0", checked.latestUrl)
 
         val failed = UpdatePolicy.afterCheck(checked, UpdateFetch.Failed("HTTP 403"), now + day)
         assertEquals(now + day, failed.lastCheckedAt)
@@ -250,7 +250,7 @@ class UpdatePolicyTest {
     @Test
     fun `only a strictly newer release is available`() {
         val seen = UpdatePolicy.afterCheck(UpdateSettings(), found, now)
-        assertEquals(UpdateNotice("0.24.0", "https://github.com/EinFabo/amber/releases/tag/v0.24.0"), UpdatePolicy.available(github, seen, "0.23.0"))
+        assertEquals(UpdateNotice("0.24.0", "https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0"), UpdatePolicy.available(github, seen, "0.23.0"))
         assertNull(UpdatePolicy.available(github, seen, "0.24.0"), "equal")
         assertNull(UpdatePolicy.available(github, seen, "0.24.0-debug"), "equal, with a suffix")
         assertNull(UpdatePolicy.available(github, seen, "0.25.0"), "older")

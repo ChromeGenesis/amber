@@ -198,29 +198,27 @@ class Graph(private val app: Application) {
     init {
         appScope.launch(Dispatchers.IO) { recognitionEstimate.restore(estimateStore.load()) }
         appScope.launch(Dispatchers.IO) { moveAmberPathKeys() }
-        appScope.launch(Dispatchers.IO) { seedPersonalDefaults() }
+        appScope.launch(Dispatchers.IO) { applyServerDefaults() }
     }
 
     /**
-     * Personal fork: no local models. The first run of this build applies the server-only
-     * defaults once: a server (Groq, seeded from local.properties), fallback off, clipboard
-     * fallback on, and no pending local-model download. Later changes are the user's.
+     * This fork is built for server recognition. The first run applies the server-only
+     * defaults once: a server (Groq by default), fallback off, clipboard fallback on, and no
+     * pending local-model download. Keys always come from the user. Later changes are the
+     * user's.
      */
-    private suspend fun seedPersonalDefaults() {
+    private suspend fun applyServerDefaults() {
         val setup = app.getSharedPreferences("personal_setup", android.content.Context.MODE_PRIVATE)
+        if (setup.getBoolean(KEY_SERVER_ONLY_APPLIED, false)) return
         val saved = settingsStore.settings.first()
         val groq = saved.engines.firstOrNull {
             it.id == EnginePresets.GROQ.id || EnginePresets.hostOf(it.baseUrl) == "api.groq.com"
         }
-        seedGroqKey(groq)
-        if (setup.getBoolean(KEY_SERVER_ONLY_APPLIED, false)) return
-
         val servers = saved.engines.filter { it.kind == EngineKind.OPENAI_COMPATIBLE }
         val target = groq ?: servers.firstOrNull() ?: EngineConfig.fromPreset(
             EnginePresets.GROQ.copy(modelId = "whisper-large-v3"),
             languageTag = EngineConfig.defaultLanguageTag(EngineKind.OPENAI_COMPATIBLE, PhoneLocales.tags()),
         )
-        seedGroqKey(target)
 
         settingsStore.update { current ->
             val currentServers = current.engines.filter { it.kind == EngineKind.OPENAI_COMPATIBLE }
@@ -233,7 +231,7 @@ class Graph(private val app: Application) {
                 activeEngineId = active,
                 cleanup = cleanup,
                 fallback = current.fallback.copy(mode = FallbackMode.OFF, prepare = false),
-                // The personal workflow needs the clipboard when a field disappeared.
+                // The clipboard is the last resort when a field disappeared.
                 insertion = current.insertion.copy(allowClipboard = true),
                 // The earlier onboarding may still be waiting for Parakeet/Whisper.
                 firstRun = current.firstRun.copy(pendingEngine = null),
@@ -243,16 +241,6 @@ class Graph(private val app: Application) {
         runCatching { File(app.noBackupFilesDir, "models").deleteRecursively() }
         setup.edit().putBoolean(KEY_SERVER_ONLY_APPLIED, true).apply()
         android.util.Log.i("Amber", "applied server-only defaults for ${target.id}")
-    }
-
-    /** Fills a missing Groq key from local.properties; never overwrites a key the user set. */
-    private fun seedGroqKey(engine: EngineConfig?) {
-        if (engine == null) return
-        if (engine.id != EnginePresets.GROQ.id && EnginePresets.hostOf(engine.baseUrl) != "api.groq.com") return
-        val alias = engine.apiKeyAlias ?: "key.${engine.id}"
-        if (secretStore.get(alias).isNullOrBlank() && BuildConfig.GROQ_API_KEY.isNotBlank()) {
-            secretStore.put(alias, BuildConfig.GROQ_API_KEY)
-        }
     }
 
     /**

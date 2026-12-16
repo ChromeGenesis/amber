@@ -34,7 +34,7 @@ class TextEditsTest {
 
     @Test
     fun `line breaks separate words`() {
-        assertEquals(FieldState("Liebe Grüße\n", 12), TextEdits.deleteWords(FieldState("Liebe Grüße\nFabi", 16), 1))
+        assertEquals(FieldState("Liebe Grüße\n", 12), TextEdits.deleteWords(FieldState("Liebe Grüße\nAlex", 16), 1))
         assertEquals(FieldState("Liebe ", 6), TextEdits.deleteWords(FieldState("Liebe Grüße\n", 12), 1))
     }
 

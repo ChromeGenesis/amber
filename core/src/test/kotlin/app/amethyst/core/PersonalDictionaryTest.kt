@@ -13,38 +13,38 @@ class PersonalDictionaryTest {
     @Test
     fun `a hint lists the terms once, never a wrong form`() {
         val entries = listOf(
-            DictionaryEntry("Trademum Insight", heard = listOf("Threadmom")),
+            DictionaryEntry("StarNote Insights", heard = listOf("StarNote")),
             DictionaryEntry("Groq"),
-            DictionaryEntry("trademum insight"),
+            DictionaryEntry("starnote insights"),
             DictionaryEntry("  "),
         )
-        assertEquals("Trademum Insight, Groq", PersonalDictionary.hint(entries))
+        assertEquals("StarNote Insights, Groq", PersonalDictionary.hint(entries))
         assertNull(PersonalDictionary.hint(emptyList()))
     }
 
     @Test
     fun `the prompt names the terms and the forms the recognizer writes`() {
         val block = PersonalDictionary.promptBlock(
-            listOf(DictionaryEntry("Trademum Insight", heard = listOf("Threadmom", "statement inside"))),
+            listOf(DictionaryEntry("StarNote Insights", heard = listOf("StarNote", "insight inside"))),
         )!!
-        assertTrue("Trademum Insight" in block)
-        assertTrue(block.contains("Threadmom"))
+        assertTrue("StarNote Insights" in block)
+        assertTrue(block.contains("StarNote"))
         assertNull(PersonalDictionary.promptBlock(listOf(DictionaryEntry(" "))))
     }
 
     @Test
     fun `a correction replaces whole words in any capitalization and keeps the term`() {
-        val entries = listOf(DictionaryEntry("Trademum Insight", heard = listOf("Threadmom"), correct = true))
+        val entries = listOf(DictionaryEntry("StarNote Insights", heard = listOf("StarNote"), correct = true))
         assertEquals(
-            "Wir öffnen Trademum Insight heute.",
-            PersonalDictionary.apply("Wir öffnen THREADMOM heute.", entries),
+            "Wir öffnen StarNote Insights heute.",
+            PersonalDictionary.apply("Wir öffnen STARNOTE heute.", entries),
         )
         // A longer wrong form wins over a shorter one that starts the same way.
         val longest = listOf(
-            DictionaryEntry("Trademum Insight", heard = listOf("thread"), correct = true),
-            DictionaryEntry("Trademum", heard = listOf("thread mom"), correct = true),
+            DictionaryEntry("StarNote Insights", heard = listOf("star"), correct = true),
+            DictionaryEntry("StarNote", heard = listOf("star note"), correct = true),
         )
-        assertEquals("Trademum heute", PersonalDictionary.apply("thread mom heute", longest))
+        assertEquals("StarNote heute", PersonalDictionary.apply("star note heute", longest))
     }
 
     @Test
@@ -69,54 +69,54 @@ class PersonalDictionaryTest {
             DictionaryEntry("X", heard = listOf("Claude Code"), correct = true),
         )
         assertEquals("Claude Code", PersonalDictionary.apply("cloud code", chained))
-        val hint = listOf(DictionaryEntry("Trademum Insight", heard = listOf("Threadmom")))
-        assertEquals("Threadmom", PersonalDictionary.apply("Threadmom", hint))
+        val hint = listOf(DictionaryEntry("StarNote Insights", heard = listOf("StarNote")))
+        assertEquals("StarNote", PersonalDictionary.apply("StarNote", hint))
     }
 
     @Test
     fun `stored entries are trimmed, bounded and merged by term`() {
         val long = "x".repeat(PersonalDictionary.MAX_CHARS + 5)
         val entries = listOf(
-            DictionaryEntry(" Trademum ", heard = listOf(" Threadmom ")),
-            DictionaryEntry("trademum", heard = listOf("threadmom", "Threadmom")),
+            DictionaryEntry(" StarNote ", heard = listOf(" StarNote ")),
+            DictionaryEntry("starnote", heard = listOf("star note", "StarNote")),
             DictionaryEntry(" "),
             DictionaryEntry(long),
         )
         val saved = PersonalDictionary.sanitized(entries)
         assertEquals(2, saved.size)
-        assertEquals("Trademum", saved[0].term)
-        assertEquals(listOf("Threadmom"), saved[0].heard)
+        assertEquals("StarNote", saved[0].term)
+        assertEquals(listOf("star note"), saved[0].heard)
         assertEquals(PersonalDictionary.MAX_CHARS, saved[1].term.length)
     }
 
     @Test
     fun `a duplicate term is found case-insensitively, but not against itself`() {
-        val entries = listOf(DictionaryEntry("Trademum"), DictionaryEntry("Groq"))
-        assertTrue(PersonalDictionary.taken(entries, "trademum", editing = null))
-        assertFalse(PersonalDictionary.taken(entries, "Trademum", editing = 0))
+        val entries = listOf(DictionaryEntry("StarNote"), DictionaryEntry("Groq"))
+        assertTrue(PersonalDictionary.taken(entries, "starnote", editing = null))
+        assertFalse(PersonalDictionary.taken(entries, "StarNote", editing = 0))
         assertFalse(PersonalDictionary.taken(entries, "New", editing = null))
     }
 
     @Test
     fun `a first correction is a hint, the same correction again promotes it to a replacement`() {
         val learned = PersonalDictionary.learn(
-            "Please check the thread mom dashboard today.",
-            "Please check the Trademum Insight dashboard today.",
+            "Please check the star note dashboard today.",
+            "Please check the StarNote Insights dashboard today.",
         )
-        assertEquals(listOf("thread mom" to "Trademum Insight"), learned)
+        assertEquals(listOf("star note" to "StarNote Insights"), learned)
         val once = PersonalDictionary.withLearned(emptyList(), learned, now = 1_000L)
         assertEquals(
-            listOf(DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = false, learned = true, times = 1, lastSeen = 1_000L)),
+            listOf(DictionaryEntry("StarNote Insights", listOf("star note"), correct = false, learned = true, times = 1, lastSeen = 1_000L)),
             once,
         )
         // A hint never replaces by itself; the cleanup model may use it from context.
-        assertEquals("Call thread mom please", PersonalDictionary.apply("Call thread mom please", once))
+        assertEquals("Call star note please", PersonalDictionary.apply("Call star note please", once))
         val twice = PersonalDictionary.withLearned(once, learned, now = 2_000L)
         assertEquals(
-            listOf(DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = true, learned = true, times = 2, lastSeen = 2_000L)),
+            listOf(DictionaryEntry("StarNote Insights", listOf("star note"), correct = true, learned = true, times = 2, lastSeen = 2_000L)),
             twice,
         )
-        assertEquals("Call Trademum Insight please", PersonalDictionary.apply("Call thread mom please", twice))
+        assertEquals("Call StarNote Insights please", PersonalDictionary.apply("Call star note please", twice))
     }
 
     @Test
@@ -143,22 +143,22 @@ class PersonalDictionaryTest {
     @Test
     fun `a learned correction joins an existing term, and undo takes its heard form back out`() {
         val entries = PersonalDictionary.withLearned(
-            listOf(DictionaryEntry("Trademum Insight")),
-            listOf("thread mom" to "Trademum Insight", "AMBA" to "Amber"),
+            listOf(DictionaryEntry("StarNote Insights")),
+            listOf("star note" to "StarNote Insights", "AMBA" to "Amber"),
             now = 1_000L,
         )
         // Joined as a hint first: the hand-made term keeps its own correct flag.
         assertEquals(
-            DictionaryEntry("Trademum Insight", listOf("thread mom"), correct = false, learned = true, times = 1, lastSeen = 1_000L),
-            entries.first { it.term == "Trademum Insight" },
+            DictionaryEntry("StarNote Insights", listOf("star note"), correct = false, learned = true, times = 1, lastSeen = 1_000L),
+            entries.first { it.term == "StarNote Insights" },
         )
-        val undone = PersonalDictionary.withoutHeard(entries, listOf("thread mom"))
+        val undone = PersonalDictionary.withoutHeard(entries, listOf("star note"))
         assertEquals(
-            DictionaryEntry("Trademum Insight", emptyList(), correct = false, learned = true, times = 1, lastSeen = 1_000L),
-            undone.first { it.term == "Trademum Insight" },
+            DictionaryEntry("StarNote Insights", emptyList(), correct = false, learned = true, times = 1, lastSeen = 1_000L),
+            undone.first { it.term == "StarNote Insights" },
         )
-        assertTrue(PersonalDictionary.containsHeard("call Thread Mom now", "thread mom"))
-        assertFalse(PersonalDictionary.containsHeard("nothing here", "thread mom"))
+        assertTrue(PersonalDictionary.containsHeard("call star note now", "star note"))
+        assertFalse(PersonalDictionary.containsHeard("nothing here", "star note"))
     }
 
     @Test

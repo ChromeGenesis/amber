@@ -122,9 +122,9 @@
     <string name="dictionary_add">Add word</string>
     <string name="dictionary_edit">Edit word</string>
     <string name="dictionary_term">Word or term</string>
-    <string name="dictionary_term_placeholder">e.g. Trademum Insight</string>
+    <string name="dictionary_term_placeholder">e.g. StarNote Insights</string>
     <string name="dictionary_heard">Also written as (optional)</string>
-    <string name="dictionary_heard_placeholder">e.g. Threadmom, statement inside</string>
+    <string name="dictionary_heard_placeholder">e.g. star note, insight inside</string>
     <string name="dictionary_heard_note">Separate several with commas.</string>
     <string name="dictionary_correct">Replace every time</string>
     <string name="dictionary_correct_note">Only for a wrong spelling you have really seen; it is replaced without looking at the sentence.</string>

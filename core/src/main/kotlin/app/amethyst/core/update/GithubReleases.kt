@@ -29,10 +29,10 @@ sealed interface UpdateFetch {
  * address, that Amber asks, and the version in the User-Agent.
  */
 object GithubReleases {
-    const val LATEST_URL = "https://api.github.com/repos/EinFabo/amber/releases/latest"
+    const val LATEST_URL = "https://api.github.com/repos/ChromeGenesis/flow-dictation/releases/latest"
 
     /** The list of all releases; also where a release whose own page looks wrong leads. */
-    const val RELEASES_URL = "https://github.com/EinFabo/amber/releases"
+    const val RELEASES_URL = "https://github.com/ChromeGenesis/flow-dictation/releases"
 
     /** A small answer; a slow one is tried again tomorrow rather than waited for. */
     const val TIMEOUT_MS = 10_000L

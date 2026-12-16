@@ -431,16 +431,6 @@ object SettingsCodec {
             activeEngineId = active,
             capture = if (settings.schemaVersion < 13) migrateCapture(settings.capture) else settings.capture,
             cleanup = cleanup,
-            // Version 15: the project glossary moved from the old prose addition into the
-            // personal dictionary. Clearing the exact old default is safe; an edited text stays.
-            cleanupInstruction = if (
-                settings.schemaVersion < 15 &&
-                settings.cleanupInstruction in app.amethyst.core.text.PersonalDefaults.LEGACY_CLEANUP_INSTRUCTIONS
-            ) {
-                null
-            } else {
-                settings.cleanupInstruction
-            },
             fallback = fallback,
             // Version 8: whoever had settings before the introduction existed has set Amber up.
             onboardingDone = settings.onboardingDone || settings.schemaVersion < 8,

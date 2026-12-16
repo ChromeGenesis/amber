@@ -51,8 +51,8 @@ data class AmberColors(
     companion object {
         val Dark = AmberColors(
             dark = true,
-            // Near-black neutral, as in the Trademum app: the page is almost black,
-            // cards sit one hairline step above it, and colour comes from the washes.
+            // Near-black neutral: the page is almost black, cards sit one hairline step
+            // above it, and colour comes from the two corner washes.
             background = Color(0xFF050506),
             surface = Color(0xFF101114),
             elevated = Color(0xFF1A1C1F),
@@ -73,8 +73,8 @@ data class AmberColors(
          */
         val Light = AmberColors(
             dark = false,
-            // Milk, not white: a warm off-white ground under white cards, as in the
-            // Trademum app light theme. The washes pool amber top right, blue low left.
+            // Milk, not white: a warm off-white ground under white cards. The washes pool
+            // amber top right and blue low left.
             background = Color(0xFFF4EEE3),
             surface = Color(0xFFFFFFFF),
             elevated = Color(0xFFECE3D2),

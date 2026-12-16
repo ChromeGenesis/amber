@@ -24,7 +24,7 @@ class StyleHereTest {
     @Test
     fun `next style keeps the rest of the profile`() {
         val own = CleanupChoice("groq", "llama")
-        val whatsapp = AppProfile("com.whatsapp", "WhatsApp", WritingStyle.CASUAL, "sign with Fabi", AppCleanup(AppCleanupMode.MODEL, own))
+        val whatsapp = AppProfile("com.whatsapp", "WhatsApp", WritingStyle.CASUAL, "sign with Alex", AppCleanup(AppCleanupMode.MODEL, own))
         val next = AppProfiles.withNextStyle(listOf(whatsapp), "com.whatsapp", "WhatsApp (label ignored)").single()
         assertEquals(whatsapp.copy(style = WritingStyle.FORMAL), next)
     }

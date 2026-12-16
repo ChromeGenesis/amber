@@ -94,9 +94,9 @@ class TranscriptNormalizerTest {
 
     @Test
     fun `a formatted text keeps its paragraphs and list lines`() {
-        val email = "Hallo Anna ,\n\n\n\nich komme morgen   um zehn.  \n\nViele Grüße\nFabi"
+        val email = "Hallo Anna ,\n\n\n\nich komme morgen   um zehn.  \n\nViele Grüße\nAlex"
         assertEquals(
-            "Hallo Anna,\n\nich komme morgen um zehn.\n\nViele Grüße\nFabi",
+            "Hallo Anna,\n\nich komme morgen um zehn.\n\nViele Grüße\nAlex",
             TranscriptNormalizer.normalize(email, language = "de", keepLineBreaks = true),
         )
         val list = "Einkaufen:\n- Milch\n- äh Brot"

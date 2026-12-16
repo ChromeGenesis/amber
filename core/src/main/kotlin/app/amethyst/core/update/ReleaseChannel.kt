@@ -17,11 +17,11 @@ enum class ReleaseChannel {
 
     companion object {
         /**
-         * SHA-256 of the GitHub release key's certificate (CN=Amber), lowercase hex. A rotation of
+         * SHA-256 of the GitHub release key's certificate (CN=Amber Personal), lowercase hex. A rotation of
          * that signing key must update this constant (and the README), or the new builds stop
          * checking for updates.
          */
-        const val GITHUB_SIGNER_SHA256 = "c3f69e720b6f195fc0b45dd538a0844e02c196e73b2909fc88d959be96d68e11"
+        const val GITHUB_SIGNER_SHA256 = "30d01deaa6d5b755e7c5fbb733fd3aba0160a9ad20bb83107439f551a4a6545e"
 
         /**
          * [signers]: the SHA-256 of each certificate the installed APK is signed with now, hex in

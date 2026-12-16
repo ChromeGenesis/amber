@@ -251,18 +251,17 @@ class ChatCleanupTest {
         val prompt = ChatCleanup.systemPrompt(
             WritingStyle.AS_SPOKEN,
             null,
-            dictionary = listOf(DictionaryEntry("Trademum Insight", heard = listOf("Threadmom"))),
+            dictionary = listOf(DictionaryEntry("StarNote Insights", heard = listOf("star note"))),
         )
         assertContains(prompt, "Terms: spell these exactly")
-        assertContains(prompt, "Trademum Insight")
-        assertContains(prompt, "Threadmom")
+        assertContains(prompt, "StarNote Insights")
+        assertContains(prompt, "star note")
         assertFalse("Terms:" in ChatCleanup.systemPrompt(WritingStyle.AS_SPOKEN, null))
     }
 
     @Test
-    fun `the personal defaults carry the project names as dictionary terms`() {
-        assertTrue(PersonalDefaults.DICTIONARY.any { it.term == "TrademumWeb" })
-        assertTrue(PersonalDefaults.DICTIONARY.any { it.term == "Trademum Insight" && "Threadmom" in it.heard })
+    fun `the personal defaults start empty`() {
+        assertTrue(PersonalDefaults.DICTIONARY.isEmpty())
         assertNull(PersonalDefaults.CLEANUP_INSTRUCTION)
     }
 

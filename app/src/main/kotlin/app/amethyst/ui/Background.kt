@@ -14,8 +14,8 @@ import app.amethyst.ui.theme.AmberPalette
 import app.amethyst.ui.theme.LocalAmberColors
 
 /**
- * The page ground behind the glass, after the recipe TrademumWeb uses: exactly two
- * washes, pinned behind the scrolling content so cards travel over the colour.
+ * The page ground behind the glass: exactly two corner washes, pinned behind the scrolling
+ * content so cards travel over the colour.
  *
  * - a warm amber wash bleeding off the top right;
  * - a cool wash anchored low left.
@@ -30,8 +30,8 @@ fun AmberBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
     val dark = LocalAmberColors.current.dark
     val background = AmberPalette.Background
     val surface = AmberPalette.Surface
-    // Small corner pools, not page washes: a warm white light at the top right,
-    // a blue one low at the left, as in the Trademum app. Light theme keeps amber.
+    // Small corner pools, not page washes: a warm light at the top right, a blue one low
+    // at the left. Light theme keeps amber.
     val warm = if (dark) Color(0xFFFFD9A0) else Color(0xFFFFC978)
     val cool = if (dark) Color(0xFF5B8DEF) else Color(0xFF8FB4E8)
     val warmAlpha = if (dark) 0.16f else 0.24f

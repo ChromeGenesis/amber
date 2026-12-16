@@ -71,9 +71,8 @@ internal const val FAST_MS = 150
 @Composable
 fun Modifier.liquidGlass(selected: Boolean = false, shape: Shape = AmberShapes.Inner): Modifier = composed {
     val dark = LocalAmberColors.current.dark
-    // Values after Mornye's chrome glass (ChromeGenesis/mornye-music): light fill at
-    // 0.70 opacity, a painted rim, and a soft shadow (black 0.08 light / 0.14 dark).
-    // Mornye skips backdrop filtering over a uniform page backdrop on purpose, so
+    // Glass values: light fill at 0.70 opacity, a painted rim, and a soft shadow
+    // (black 0.08 light / 0.14 dark). No backdrop blur over a uniform page backdrop:
     // this glass pops through fill, rim and shadow instead of a blur pass.
     val top = when {
         selected -> AmberPalette.Flame.copy(alpha = if (dark) 0.16f else 0.20f)

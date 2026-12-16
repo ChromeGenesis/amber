@@ -22,8 +22,6 @@ import app.amethyst.core.settings.SettingsCodec
 import app.amethyst.core.settings.StoredCatalog
 import app.amethyst.core.settings.UpdateSettings
 import app.amethyst.core.text.ChatCleanup
-import app.amethyst.core.text.PersonalDefaults
-import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -196,15 +194,11 @@ class SettingsTest {
     }
 
     @Test
-    fun `schema 15 moves the old glossary prose out of the addition`() {
-        val old = PersonalDefaults.LEGACY_CLEANUP_INSTRUCTIONS.first()
-        val raw = """{"activeEngineId":"android-on-device","engines":[],"cleanupInstruction":${Json.encodeToString(old)},"schemaVersion":14}"""
-        val migrated = SettingsCodec.decode(raw, TEST_PHONE)
-        assertNull(migrated.cleanupInstruction)
-        assertEquals(PersonalDefaults.DICTIONARY.size, migrated.personalDictionary.size)
-        // A text the user edited stays as it is.
+    fun `schema 15 keeps a custom cleanup instruction and starts with an empty dictionary`() {
         val edited = """{"activeEngineId":"android-on-device","engines":[],"cleanupInstruction":"Schreib Zahlen als Ziffern.","schemaVersion":14}"""
-        assertEquals("Schreib Zahlen als Ziffern.", SettingsCodec.decode(edited, TEST_PHONE).cleanupInstruction)
+        val migrated = SettingsCodec.decode(edited, TEST_PHONE)
+        assertEquals("Schreib Zahlen als Ziffern.", migrated.cleanupInstruction)
+        assertTrue(migrated.personalDictionary.isEmpty())
     }
 
     @Test
@@ -441,7 +435,7 @@ class CaptureTimeoutTest {
             lastCheckFailed = true,
             lastCheckOffline = true,
             latestVersion = "0.24.0",
-            latestUrl = "https://github.com/EinFabo/amber/releases/tag/v0.24.0",
+            latestUrl = "https://github.com/ChromeGenesis/flow-dictation/releases/tag/v0.24.0",
             notifiedVersion = "0.24.0",
             dismissedVersion = "0.24.0",
         )

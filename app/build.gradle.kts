@@ -1,26 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
-/** The personal Groq key, kept out of git: local.properties or the environment. */
-val personalGroqKey = rootProject.file("local.properties")
-    .takeIf { it.exists() }
-    ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
-    ?.getProperty("groq.api.key")
-    ?: System.getenv("GROQ_API_KEY").orEmpty()
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
-
-/**
- * ONNX Runtime for sherpa-onnx's native build: headers and libonnxruntime.so from the same Maven
- * AAR that puts the library into the APK, so what sherpa-onnx is compiled against and what ships
- * cannot drift apart. Unpacked before any CMake task runs.
- */
-
 
 android {
     namespace = "app.amethyst"
@@ -32,16 +18,8 @@ android {
         applicationId = "app.amber"
         minSdk = 28
         targetSdk = 35
-        versionCode = 61
-        versionName = "0.33.0"
-
-        // Personal fork: seeds the Groq server on first launch so the app works without a
-        // setup detour. The key stays in local.properties, never in git.
-        buildConfigField(
-            "String",
-            "GROQ_API_KEY",
-            "\"${personalGroqKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
-        )
+        versionCode = 79
+        versionName = "0.37.0"
     }
 
 
@@ -129,15 +107,6 @@ android {
         // on the device.
         dex.useLegacyPackaging = true
         jniLibs.useLegacyPackaging = true
-        // libonnxruntime.so reaches the build twice: from the ONNX Runtime AAR (the copy that
-        // ships) and as an imported library of the sherpa-onnx CMake project. Both are the same
-        // file from the same Maven artifact.
-        jniLibs.pickFirsts += "lib/*/libonnxruntime.so"
-        // Shipped byte for byte as Microsoft published it (AGP would strip its symbol table), so
-        // the APK's copy can be checked against the AAR on Maven Central.
-        jniLibs.keepDebugSymbols += "**/libonnxruntime.so"
-        // ONNX Runtime's Java binding: Amber reaches ONNX Runtime only through sherpa-onnx.
-        jniLibs.excludes += "lib/*/libonnxruntime4j_jni.so"
     }
 
     testOptions {
@@ -160,12 +129,6 @@ kotlin {
     }
 }
 
-/**
- * Tinfoil's attestation verifier, bound from tinfoil-go by tools/build-tinfoil-aar.sh. Not
- * checked in (a binary of several MB, reproducible from a pinned commit), so a fresh checkout
- * has to build it before the app compiles, and again whenever that script changes: an older AAR
- * stays here and gives other bytes. tools/sign-release.sh rebuilds it for every release.
- */
 
 /** LICENSE and NOTICE from the repository root, shipped as assets for the Licenses page. */
 val licenseAssets = layout.buildDirectory.dir("generated/licenseAssets")
@@ -177,16 +140,14 @@ android.sourceSets.getByName("main").assets.srcDir(licenseAssets)
 
 
 
-// Checked when the app is built, not when Gradle configures - :core's tests need no AAR.
+// Checked when the app is built, not when Gradle configures - :core's tests need no assets.
 tasks.named("preBuild") {
     dependsOn(copyLicenses)
-    // Personal fork: the Tinfoil attestation AAR is optional now. TinfoilVerifier is a stub,
-    // so no Go toolchain or prebuilt AAR is needed to build.
 }
 
 dependencies {
     implementation(project(":core"))
-    // Used directly (TinfoilVerifier, model downloads), not only through :core's api.
+    // Used directly by the app's network code, not only through :core's api.
     implementation(libs.okhttp)
 
     implementation(libs.androidx.core.ktx)

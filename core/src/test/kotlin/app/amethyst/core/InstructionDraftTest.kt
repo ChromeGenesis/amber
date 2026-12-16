@@ -16,19 +16,19 @@ class InstructionDraftTest {
         val page = InstructionDraft.of("use du")
         assertFalse(page.needsSave("use du"))
         // The window changed it meanwhile: leaving the page must not write the old text back.
-        assertFalse(page.needsSave("sign with Fabi"))
+        assertFalse(page.needsSave("sign with Alex"))
     }
 
     @Test
     fun `an editor follows the stored instruction while nothing is typed in it`() {
-        val page = InstructionDraft.of("use du").stored("sign with Fabi")
-        assertEquals("sign with Fabi", page.text)
+        val page = InstructionDraft.of("use du").stored("sign with Alex")
+        assertEquals("sign with Alex", page.text)
         assertEquals("", InstructionDraft.of("use du").stored(null).text)
     }
 
     @Test
     fun `what is typed is saved, and not overwritten by the other editor`() {
-        val window = InstructionDraft.of("use du").typed("use du, sign with Fabi")
+        val window = InstructionDraft.of("use du").typed("use du, sign with Alex")
         assertTrue(window.needsSave("use du"))
         assertEquals(window, window.stored("something else"), "typed text stays until it is saved")
     }

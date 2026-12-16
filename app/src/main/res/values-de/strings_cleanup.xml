@@ -122,9 +122,9 @@
     <string name="dictionary_add">Wort hinzufügen</string>
     <string name="dictionary_edit">Wort bearbeiten</string>
     <string name="dictionary_term">Wort oder Begriff</string>
-    <string name="dictionary_term_placeholder">z. B. Trademum Insight</string>
+    <string name="dictionary_term_placeholder">z. B. StarNote Insights</string>
     <string name="dictionary_heard">Auch geschrieben als (optional)</string>
-    <string name="dictionary_heard_placeholder">z. B. Threadmom, statement inside</string>
+    <string name="dictionary_heard_placeholder">z. B. star note, insight inside</string>
     <string name="dictionary_heard_note">Mehrere mit Komma trennen.</string>
     <string name="dictionary_correct">Immer ersetzen</string>
     <string name="dictionary_correct_note">Nur für eine falsche Schreibweise, die du wirklich gesehen hast; sie wird ohne Blick auf den Satz ersetzt.</string>
