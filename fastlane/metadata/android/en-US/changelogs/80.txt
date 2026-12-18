@@ -1,0 +1,1 @@
+- New cleanup service: Gemini (Google). Its Flash models are free on the free tier and tidy a dictation without adding words that nobody said. Add a key under Settings → Cleanup → Gemini.

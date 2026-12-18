@@ -1,0 +1,1 @@
+- Neuer Dienst für die Bereinigung: Gemini (Google). Seine Flash-Modelle sind auf der kostenlosen Stufe gratis und räumen ein Diktat auf, ohne Wörter hinzuzufügen, die niemand gesagt hat. Schlüssel unter Einstellungen → Bereinigung → Gemini eintragen.
