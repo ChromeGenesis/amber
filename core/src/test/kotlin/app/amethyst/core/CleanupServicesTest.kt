@@ -46,12 +46,12 @@ class CleanupServicesTest {
     // The list.
 
     @Test
-    fun `a new phone lists tinfoil, claude, groq and openai, none set up and each one key away`() {
+    fun `a new phone lists tinfoil, claude, gemini, groq and openai, none set up and each one key away`() {
         val rows = rows(local)
-        assertEquals(listOf(ServiceSlot.TINFOIL, ServiceSlot.CLAUDE, ServiceSlot.GROQ, ServiceSlot.OPENAI), rows.map { it.slot })
-        assertEquals(listOf("Tinfoil", "Claude", "Groq", "OpenAI"), rows.map { it.provider.name })
+        assertEquals(listOf(ServiceSlot.TINFOIL, ServiceSlot.CLAUDE, ServiceSlot.GEMINI, ServiceSlot.GROQ, ServiceSlot.OPENAI), rows.map { it.slot })
+        assertEquals(listOf("Tinfoil", "Claude", "Gemini", "Groq", "OpenAI"), rows.map { it.provider.name })
         assertTrue(rows.all { it.engine == null && it.state == ServiceState.NEEDS_KEY && !it.keyStored && it.keyRequired })
-        assertEquals(listOf("TINFOIL", "CLAUDE", "GROQ", "OPENAI"), rows.map { it.id })
+        assertEquals(listOf("TINFOIL", "CLAUDE", "GEMINI", "GROQ", "OPENAI"), rows.map { it.id })
     }
 
     @Test
@@ -72,10 +72,10 @@ class CleanupServicesTest {
         val router = Servers.newServer("server-000012", null).copy(baseUrl = "https://openrouter.ai/api/v1")
         val rows = rows(local.withEngine(ollama).withEngine(groq).withEngine(router).withEngine(tinfoil), everyKey)
         assertEquals(
-            listOf(ServiceSlot.TINFOIL, ServiceSlot.CLAUDE, ServiceSlot.GROQ, ServiceSlot.OPENAI, ServiceSlot.SERVER, ServiceSlot.SERVER),
+            listOf(ServiceSlot.TINFOIL, ServiceSlot.CLAUDE, ServiceSlot.GEMINI, ServiceSlot.GROQ, ServiceSlot.OPENAI, ServiceSlot.SERVER, ServiceSlot.SERVER),
             rows.map { it.slot },
         )
-        assertEquals(listOf(tinfoil.id, "CLAUDE", groq.id, "OPENAI", ollama.id, router.id), rows.map { it.id })
+        assertEquals(listOf(tinfoil.id, "CLAUDE", "GEMINI", groq.id, "OPENAI", ollama.id, router.id), rows.map { it.id })
         assertEquals(ServiceState.READY, rows.of(ServiceSlot.GROQ).state)
         assertTrue(rows.of(ServiceSlot.GROQ).keyStored)
         assertEquals(ServiceState.NEEDS_KEY, rows.of(ServiceSlot.CLAUDE).state)
@@ -161,6 +161,7 @@ class CleanupServicesTest {
     fun `an address says which known service it is`() {
         assertEquals(ServiceSlot.GROQ, CleanupServices.slotAt(" https://api.groq.com/openai/v1 "))
         assertEquals(ServiceSlot.CLAUDE, CleanupServices.slotAt("https://api.anthropic.com/v1"))
+        assertEquals(ServiceSlot.GEMINI, CleanupServices.slotAt(EnginePresets.GEMINI_BASE_URL))
         assertEquals(ServiceSlot.TINFOIL, CleanupServices.slotAt(EnginePresets.TINFOIL_BASE_URL))
         assertNull(CleanupServices.slotAt("https://openrouter.ai/api/v1"))
         assertNull(CleanupServices.slotAt(""))
@@ -207,6 +208,15 @@ class CleanupServicesTest {
         assertEquals(KeyVerdict.NotClaude, CleanupServices.keyVerdict(ServiceSlot.CLAUDE, "abcdefghjkmnpqrstuvw"))
         assertEquals(KeyVerdict.Other(ServiceSlot.GROQ), CleanupServices.keyVerdict(ServiceSlot.CLAUDE, "gsk_abc"))
         assertTrue(CleanupServices.blocks(ServiceSlot.CLAUDE, KeyVerdict.NotClaude))
+    }
+
+    @Test
+    fun `a gemini key is gemini's, and another service's key is told apart from it`() {
+        val geminiKey = "AIzaSy" + "a".repeat(33)
+        assertEquals(KeyVerdict.Fine, CleanupServices.keyVerdict(ServiceSlot.GEMINI, geminiKey))
+        assertEquals(KeyVerdict.Other(ServiceSlot.GEMINI), CleanupServices.keyVerdict(ServiceSlot.GROQ, geminiKey))
+        assertEquals(KeyVerdict.Other(ServiceSlot.GROQ), CleanupServices.keyVerdict(ServiceSlot.GEMINI, "gsk_abc"))
+        assertTrue(CleanupServices.blocks(ServiceSlot.GEMINI, KeyVerdict.Other(ServiceSlot.GROQ)))
     }
 
     @Test
@@ -436,6 +446,21 @@ class CleanupServicesTest {
         val own = AppCleanup(AppCleanupMode.MODEL, CleanupChoice("server-000005", "claude-haiku-5-5"))
         assertEquals(listOf(whatsapp.copy(appCleanup = own), mail), after.profiles, "its style and instruction stay, the other app too")
         assertTrue(Servers.cleanupOnly(after, after.engines.single { it.id == "server-000005" }))
+    }
+
+    @Test
+    fun `gemini set up from its row gets google's address and no speech model`() {
+        val setup = assertNotNull(
+            CleanupServices.setup(local, rows(local).of(ServiceSlot.GEMINI), "gemini-3.8-flash", keyGiven = true, TEST_PHONE, random = { 9 }),
+        )
+        assertEquals(EnginePresets.GEMINI_BASE_URL, setup.engine.baseUrl)
+        assertNull(setup.engine.modelId, "no speech model: Gemini recognizes none here")
+        assertEquals("gemini-3.8-flash", setup.cleanupModel)
+        assertTrue(setup.isNew)
+        assertFalse(Servers.recognizes(setup.engine))
+        val after = CleanupServices.forEveryApp(local, setup)
+        assertEquals(CleanupChoice(setup.engine.id, "gemini-3.8-flash"), after.cleanup)
+        assertEquals(ServiceSlot.GEMINI, CleanupServices.rowOf(rows(after, everyKey), after.cleanup)?.slot)
     }
 
     @Test

@@ -20,7 +20,7 @@ import app.amethyst.core.settings.CleanupChoice
 import app.amethyst.core.settings.EngineConfig
 
 /** Which service a row of the cleanup's list stands for; [SERVER] is any own server. */
-enum class ServiceSlot { TINFOIL, CLAUDE, GROQ, OPENAI, SERVER }
+enum class ServiceSlot { TINFOIL, CLAUDE, GEMINI, GROQ, OPENAI, SERVER }
 
 /** How far a row is from cleaning up. */
 enum class ServiceState {
@@ -34,7 +34,7 @@ enum class ServiceState {
 }
 
 /**
- * One row of the cleanup's service list: Tinfoil, Claude, Groq and OpenAI always, set up or
+ * One row of the cleanup's service list: Tinfoil, Claude, Gemini, Groq and OpenAI always, set up or
  * not, and every own server that is. [engine] is the server it runs on, null while a known
  * service has none yet; [provider] names it and lists its models.
  */
@@ -85,6 +85,7 @@ object CleanupServices {
     private val KNOWN = listOf(
         ServiceSlot.TINFOIL to ServerProviders.TINFOIL,
         ServiceSlot.CLAUDE to ServerProviders.ANTHROPIC,
+        ServiceSlot.GEMINI to ServerProviders.GEMINI,
         ServiceSlot.GROQ to ServerProviders.GROQ,
         ServiceSlot.OPENAI to ServerProviders.OPENAI,
     )
@@ -99,7 +100,7 @@ object CleanupServices {
         KNOWN.firstOrNull { it.first == slot }?.second ?: ServerProviders.CUSTOM
 
     /**
-     * The list, top to bottom: Tinfoil, Claude, Groq, OpenAI - one row each, or one for every
+     * The list, top to bottom: Tinfoil, Claude, Gemini, Groq, OpenAI - one row each, or one for every
      * server pointed at it - then the own servers in the order they were added.
      *
      * Tinfoil's row is its engine's whatever its address: an engine that requires its enclave
@@ -175,6 +176,7 @@ object CleanupServices {
         val named = when (val read = CleanupService.read(typed)) {
             ServiceKey.Blank -> return KeyVerdict.Fine
             ServiceKey.Claude -> ServiceSlot.CLAUDE
+            ServiceKey.Gemini -> ServiceSlot.GEMINI
             is ServiceKey.Known -> KNOWN.firstOrNull { it.second === read.quick.provider }?.first
             ServiceKey.Unknown -> null
         }
@@ -233,6 +235,7 @@ object CleanupServices {
                 ServiceSetup(engine, chosen, null, isNew = true, keyGiven = keyGiven)
             }
             ServiceSlot.CLAUDE -> CleanupService.setup(settings, CleanupService.claude().copy(cleanupModel = chosen), phone, keyGiven, random)
+            ServiceSlot.GEMINI -> CleanupService.setup(settings, CleanupService.gemini().copy(cleanupModel = chosen), phone, keyGiven, random)
             ServiceSlot.GROQ, ServiceSlot.OPENAI -> {
                 val quick = Servers.QUICK.firstOrNull { it.provider === providerOf(row.slot) } ?: return null
                 CleanupService.setup(settings, CleanupService.known(quick).copy(cleanupModel = chosen), phone, keyGiven, random)

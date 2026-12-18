@@ -154,6 +154,40 @@ object ServerProviders {
         keyPage = "https://platform.claude.com/settings/keys",
     )
 
+    /*
+     * Gemini, from Google's pricing page, December 2026: the Flash models below are free of
+     * charge on the free tier (Standard only), with per-project limits shown in AI Studio;
+     * the paid tier bills them per million tokens, so they carry no price here. Spoken to
+     * through the OpenAI-compatible endpoint: its chat endpoint answers, but there is no
+     * /audio/transcriptions, so a server here is for the cleanup only, like Claude.
+     * Reasoning cannot be switched off on Gemini 3 and newer, so each model asks for little
+     * of it; the free tier also counts it as output, which the bill headroom leaves room for.
+     */
+    val GEMINI = ServerProvider(
+        id = "gemini",
+        name = "Gemini",
+        hosts = setOf("generativelanguage.googleapis.com"),
+        speechModels = emptyList(),
+        cleanupModels = listOf(
+            ModelChoice(
+                "gemini-3.8-flash", "Gemini 3.8 Flash", "free tier · best cleanup",
+                recommended = true, extraParams = mapOf("reasoning_effort" to "low"),
+            ),
+            ModelChoice(
+                "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "free tier · faster, lighter",
+                extraParams = mapOf("reasoning_effort" to "low"),
+            ),
+            ModelChoice(
+                "gemini-3.6-flash", "Gemini 3.6 Flash", "free tier · previous Flash",
+                extraParams = mapOf("reasoning_effort" to "low"),
+            ),
+        ),
+        fixedAddress = true,
+        streamsChat = true,
+        recognizes = false,
+        keyPage = "https://aistudio.google.com/apikey",
+    )
+
     /** Anything else: the user's own server, models typed by hand. */
     val CUSTOM = ServerProvider(
         id = "custom",
@@ -164,7 +198,7 @@ object ServerProviders {
         fixedAddress = false,
     )
 
-    val known = listOf(TINFOIL, GROQ, OPENAI, ANTHROPIC)
+    val known = listOf(TINFOIL, GROQ, OPENAI, ANTHROPIC, GEMINI)
 
     fun forUrl(baseUrl: String?): ServerProvider {
         val host = EnginePresets.hostOf(baseUrl) ?: return CUSTOM

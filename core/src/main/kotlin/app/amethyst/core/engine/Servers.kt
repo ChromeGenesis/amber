@@ -107,6 +107,9 @@ object Servers {
     /** An Anthropic API key: Claude, for the cleanup only. */
     fun isClaudeKey(key: String): Boolean = key.trim().startsWith("sk-ant-")
 
+    /** A Google API key: Gemini, for the cleanup only. */
+    fun isGeminiKey(key: String): Boolean = key.trim().startsWith("AIza")
+
     private val OPENAI_PREFIXES = listOf("sk-proj-", "sk-svcacct-", "sk-admin-")
     private val LEGACY_OPENAI = Regex("^sk-[A-Za-z0-9]{32,}$")
 

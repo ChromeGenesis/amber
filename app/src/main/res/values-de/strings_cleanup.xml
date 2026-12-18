@@ -89,7 +89,7 @@
     <string name="styles_note_none">Stile brauchen ein Modell für die Bereinigung.</string>
     <string name="styles_more_cleanup">Die unter Einstellungen → Bereinigung gewählte Bereinigung schreibt im Stil jeder App, außer eine App hat ein eigenes Modell. Apps ohne Stil bekommen den Text bereinigt wie gesprochen.</string>
     <string name="styles_more_own">Für die anderen Apps wähle eine Bereinigung unter Einstellungen → Bereinigung.</string>
-    <string name="styles_more_none">Wähle eine unter Einstellungen → Bereinigung - ein Modell bei Tinfoil, Groq, OpenAI oder auf deinem eigenen Server - oder eine für eine einzelne App auf ihrer Seite. Bis dahin geht der Text so hinein, wie er erkannt wurde.</string>
+    <string name="styles_more_none">Wähle eine unter Einstellungen → Bereinigung - ein Modell bei Tinfoil, Claude, Gemini, Groq, OpenAI oder auf deinem eigenen Server - oder eine für eine einzelne App auf ihrer Seite. Bis dahin geht der Text so hinein, wie er erkannt wurde.</string>
     <string name="styles_add_app">App hinzufügen</string>
     <string name="styles_which_app">Stil für welche App?</string>
     <string name="writing_as_spoken">Wie gesprochen</string>

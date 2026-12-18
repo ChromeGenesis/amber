@@ -21,6 +21,9 @@ sealed interface ServiceKey {
     /** An Anthropic key ("sk-ant-"): Claude, for the cleanup only - its address and models are known. */
     data object Claude : ServiceKey
 
+    /** A Google key ("AIza"): Gemini, for the cleanup only - its address and models are known. */
+    data object Gemini : ServiceKey
+
     /** Groq or OpenAI, told by the key's prefix: address and models are known. */
     data class Known(val quick: Servers.Quick) : ServiceKey
 
@@ -99,6 +102,7 @@ object CleanupService {
         val k = key.trim()
         if (k.isEmpty()) return ServiceKey.Blank
         if (Servers.isClaudeKey(k)) return ServiceKey.Claude
+        if (Servers.isGeminiKey(k)) return ServiceKey.Gemini
         return Servers.quickForKey(k)?.let(ServiceKey::Known) ?: ServiceKey.Unknown
     }
 
@@ -114,6 +118,13 @@ object CleanupService {
         baseUrl = EnginePresets.ANTHROPIC_BASE_URL,
         speechModel = null,
         cleanupModel = ServerProviders.ANTHROPIC.cleanupModels.first { it.recommended }.id,
+    )
+
+    /** Gemini: Google's OpenAI-compatible address, no speech model, the recommended chat model. */
+    fun gemini(): ServicePlan = ServicePlan(
+        baseUrl = EnginePresets.GEMINI_BASE_URL,
+        speechModel = null,
+        cleanupModel = ServerProviders.GEMINI.cleanupModels.first { it.recommended }.id,
     )
 
     /** What is wrong with a typed own server's address; empty when its model list may be asked for. */

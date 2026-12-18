@@ -81,7 +81,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Who rewrites the recognized text, chosen apart from who recognizes it: local Whisper can be
- * cleaned up by a model on Tinfoil, Claude, Groq, OpenAI or an own server. One row per
+ * cleaned up by a model on Tinfoil, Claude, Gemini, Groq, OpenAI or an own server. One row per
  * service ([CleanupServiceList]), each opening a sheet with its key and its models; the one in
  * use is marked and says its model.
  */

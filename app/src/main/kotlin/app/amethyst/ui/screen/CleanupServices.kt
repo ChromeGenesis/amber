@@ -137,7 +137,7 @@ internal fun rememberServiceRows(settings: AmethystSettings, access: CleanupAcce
 }
 
 /**
- * The cleanup's services, one row each - Tinfoil, Claude, Groq, OpenAI, every own server, and
+ * The cleanup's services, one row each - Tinfoil, Claude, Gemini, Groq, OpenAI, every own server, and
  * "Add own server" ([CleanupServices.rows]). A row says where the text goes and how far it is
  * from cleaning up; the one [inUse] is marked. Tapping a row opens its sheet: key, model, Use.
  *
@@ -650,7 +650,7 @@ internal fun RowSheetBody(
             lead = when (row.slot) {
                 ServiceSlot.TINFOIL -> stringResource(R.string.cleanup_sheet_tinfoil)
                 ServiceSlot.CLAUDE -> stringResource(R.string.cleanup_sheet_cloud, "Anthropic") // English: a name
-                ServiceSlot.GROQ, ServiceSlot.OPENAI -> stringResource(R.string.cleanup_sheet_cloud, row.provider.name)
+                ServiceSlot.GEMINI, ServiceSlot.GROQ, ServiceSlot.OPENAI -> stringResource(R.string.cleanup_sheet_cloud, row.provider.name)
                 // The host only: an Amber PC's address can carry its key.
                 ServiceSlot.SERVER -> stringResource(R.string.cleanup_sheet_own, EnginePresets.hostOf(engine?.baseUrl) ?: row.name())
             },

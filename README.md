@@ -78,8 +78,10 @@ that support; other servers receive WAV.
 
 Cleanup is optional and separate from recognition: pick a chat model under Settings -> Cleanup,
 or a different model for one app. Claude keys are supported for cleanup through Anthropic's
-Messages API; Groq, OpenAI, and own servers use the chat endpoint. If cleanup fails or changes too
-much, the dictation is inserted as recognized.
+Messages API; Gemini, Groq, OpenAI, and own servers use the chat endpoint. Gemini's Flash models
+are free of charge on Google's free tier (per-project limits, shown in Google AI Studio) and are
+called through the OpenAI-compatible endpoint, like the other chat models. If cleanup fails or
+changes too much, the dictation is inserted as recognized.
 
 ## Updates
 

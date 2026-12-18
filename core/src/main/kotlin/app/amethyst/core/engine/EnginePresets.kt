@@ -48,6 +48,9 @@ object EnginePresets {
     /** Anthropic's API: Claude, for the cleanup only - it has no speech recognition. */
     const val ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"
 
+    /** Google's Gemini API in its OpenAI-compatible form: Gemini, for the cleanup only. */
+    const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+
     /**
      * Hosts whose enclave Amber can verify, and the repository whose signed release the
      * enclave must run. The one list both the verifier and the settings go by. The router is

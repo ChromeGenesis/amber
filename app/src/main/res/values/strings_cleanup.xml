@@ -89,7 +89,7 @@
     <string name="styles_note_none">Styles need a cleanup model.</string>
     <string name="styles_more_cleanup">The cleanup chosen under Settings → Cleanup writes in each app\'s style, unless an app has a model of its own. Apps without a style get the text tidied as spoken.</string>
     <string name="styles_more_own">For the other apps, pick a cleanup under Settings → Cleanup.</string>
-    <string name="styles_more_none">Pick one under Settings → Cleanup - a model on Tinfoil, Groq, OpenAI or your own server - or one for a single app on its page. Until then the text goes in as recognized.</string>
+    <string name="styles_more_none">Pick one under Settings → Cleanup - a model on Tinfoil, Claude, Gemini, Groq, OpenAI or your own server - or one for a single app on its page. Until then the text goes in as recognized.</string>
     <string name="styles_add_app">Add app</string>
     <string name="styles_which_app">Style for which app?</string>
     <string name="writing_as_spoken">As spoken</string>
