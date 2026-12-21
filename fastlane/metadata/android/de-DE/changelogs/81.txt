@@ -1,0 +1,1 @@
+- Warteschlange für offline Diktate gefixt: ein Diktat, das beim Hochladen abbrach, bleibt nicht mehr auf „Wird transkribiert“ hängen. Es geht zurück in die Warteschlange und wird transkribiert, sobald das Netz zurück ist. Das Öffnen des Verlaufs stößt die Warteschlange ebenfalls an.

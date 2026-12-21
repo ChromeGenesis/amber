@@ -1,0 +1,1 @@
+- Offline queue fix: a dictation that died mid-upload no longer stays stuck on "Transcribing" in History. It returns to waiting and transcribes when the network is back. Opening History also retries the queue.
