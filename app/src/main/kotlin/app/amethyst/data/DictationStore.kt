@@ -286,10 +286,15 @@ class DictationStore(
         }.getOrDefault(emptyList())
         // A recording whose file vanished cannot be retried; keep the text if it had any.
         val repaired = saved.map { entry ->
-            if (entry.waiting && (entry.audioFile.isBlank() || !File(dir, entry.audioFile).exists())) {
-                entry.copy(status = EntryStatus.FAILED, error = "The recording file is missing.")
-            } else {
-                entry
+            when {
+                entry.waiting && (entry.audioFile.isBlank() || !File(dir, entry.audioFile).exists()) ->
+                    entry.copy(status = EntryStatus.FAILED, error = "The recording file is missing.")
+                entry.status == EntryStatus.TRANSCRIBING ->
+                    // Loading runs once at process start, so no upload owns this entry here: a
+                    // worker that marked it transcribing died with the last process. It goes
+                    // back to waiting instead of showing "transcribing" forever.
+                    entry.copy(status = EntryStatus.PENDING, startedAt = null)
+                else -> entry
             }
         }
         // A crash between writing a WAV and updating the index leaves an orphan. It has no

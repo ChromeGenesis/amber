@@ -91,6 +91,11 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     var shownRaw by remember { mutableStateOf<Set<String>>(emptySet()) }
     val waveforms = remember { mutableStateMapOf<String, List<Float>>() }
 
+    // Opening History is a second chance for the queue: a stale transcribing entry (its
+    // worker stopped mid-upload) is reclaimed by the next worker pass, which pending work
+    // alone may not trigger for a while.
+    LaunchedEffect(Unit) { graph.dictationQueue.schedule() }
+
     fun stopPlayback() {
         player?.release()
         player = null

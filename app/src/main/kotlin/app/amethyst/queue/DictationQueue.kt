@@ -33,6 +33,7 @@ import app.amethyst.core.text.PersonalDictionary
 import app.amethyst.data.DictationEntry
 import app.amethyst.data.DictationStore
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -91,7 +92,17 @@ class DictationQueue(
                 break
             }
             store.markTranscribing(entry.id)
-            when (val outcome = transcribe(entry, config, settings)) {
+            val outcome = try {
+                transcribe(entry, config, settings)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // An engine or transport that throws instead of answering must not strand the
+                // entry in TRANSCRIBING or stop the entries behind it: back to PENDING for the
+                // WorkManager retry, like every other temporary failure.
+                Outcome.Temporary(e.message ?: e.javaClass.simpleName)
+            }
+            when (outcome) {
                 is Outcome.Done -> {
                     store.markDone(entry.id, outcome.text, outcome.raw, inserted = false, copied = false)
                     val delivery = try {
