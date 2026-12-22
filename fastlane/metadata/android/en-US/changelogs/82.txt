@@ -1,0 +1,1 @@
+- Thinking level choice for the cleanup: Default, Off, Low, Medium, or High, where the service takes it - Groq per model, Gemini, and own servers such as OpenCode Go. Medium and High also get enough reply budget that thinking cannot cut the answer off halfway.

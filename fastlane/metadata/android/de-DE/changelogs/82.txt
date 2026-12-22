@@ -1,0 +1,1 @@
+- Wahl der Denkstufe für die Bereinigung: Standard, Aus, Niedrig, Mittel oder Hoch, wo der Dienst das unterstützt - Groq je nach Modell, Gemini und eigene Server wie OpenCode Go. Mittel und Hoch bekommen außerdem genug Budget für die Antwort, damit das Nachdenken sie nicht halb abschneidet.
