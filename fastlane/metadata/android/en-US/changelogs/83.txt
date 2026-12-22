@@ -1,0 +1,1 @@
+- Model lists you can scroll: adding a server now shows every model it offers, sorted, with real names where the server sends them. Search only narrows the list. Thinking levels now come from the model itself where the server reports them (OpenCode, OpenRouter), from minimal to max.

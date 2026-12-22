@@ -1,0 +1,1 @@
+- Modelllisten zum Durchscrollen: Beim Hinzufügen eines Servers werden jetzt alle Modelle gezeigt, sortiert und mit echten Namen, wo der Server sie sendet. Die Suche engt nur ein. Denkstufen kommen jetzt vom Modell selbst, wo der Server sie meldet (OpenCode, OpenRouter), von minimal bis max.
