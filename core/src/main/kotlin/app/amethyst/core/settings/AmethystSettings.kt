@@ -498,10 +498,11 @@ private fun migrateProfile(profile: AppProfile): AppProfile = profile.copy(
 
 /**
  * A cleanup model on one of the configured server engines, whose address, key and enclave
- * check it uses. Later also a model on the phone.
+ * check it uses. Later also a model on the phone. [reasoningEffort] is the thinking level to
+ * ask the model for; null sends nothing and the model keeps its own default.
  */
 @Serializable
-data class CleanupChoice(val engineId: String, val model: String)
+data class CleanupChoice(val engineId: String, val model: String, val reasoningEffort: String? = null)
 
 /**
  * How far the cleanup may go, after Wispr Flow Auto Cleanup. [LIGHT] tidies and corrects

@@ -220,6 +220,26 @@ class CleanupServicesTest {
     }
 
     @Test
+    fun `thinking levels by service and model`() {
+        assertEquals(listOf("none", "low", "medium", "high"), CleanupServices.reasoningLevels(ServerProviders.GROQ, "qwen/qwen3.8-27b"))
+        assertEquals(listOf("low", "medium", "high"), CleanupServices.reasoningLevels(ServerProviders.GROQ, "openai/gpt-oss-120b"))
+        assertEquals(listOf("low", "medium", "high"), CleanupServices.reasoningLevels(ServerProviders.GEMINI, "gemini-3.8-flash"))
+        assertEquals(listOf("none", "low", "medium", "high"), CleanupServices.reasoningLevels(ServerProviders.CUSTOM, null))
+        assertTrue(CleanupServices.reasoningLevels(ServerProviders.ANTHROPIC, "claude-haiku-5-5").isEmpty(), "Claude switches thinking per model")
+        assertTrue(CleanupServices.reasoningLevels(ServerProviders.OPENAI, "gpt-4.1-nano").isEmpty())
+        assertTrue(CleanupServices.reasoningLevels(ServerProviders.TINFOIL, "deepseek-v4-1-flash").isEmpty(), "Tinfoil switches thinking per model")
+    }
+
+    @Test
+    fun `a setup carries its thinking level into the choice`() {
+        val setup = assertNotNull(
+            CleanupServices.setup(local, rows(local).of(ServiceSlot.GROQ), "openai/gpt-oss-120b", keyGiven = true, TEST_PHONE, reasoningEffort = "high"),
+        )
+        assertEquals("high", CleanupServices.choice(setup).reasoningEffort)
+        assertNull(CleanupChoice("engine", "model").reasoningEffort, "stored choices from before send nothing")
+    }
+
+    @Test
     fun `an own server may take a key in a known shape - it is only a hint there`() {
         val verdict = CleanupServices.keyVerdict(ServiceSlot.SERVER, "sk-proj-abc")
         assertEquals(KeyVerdict.Other(ServiceSlot.OPENAI), verdict)

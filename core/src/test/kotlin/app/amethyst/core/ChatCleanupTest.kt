@@ -77,6 +77,26 @@ class ChatCleanupTest {
     }
 
     @Test
+    fun `a chosen thinking level gets room for its thinking`() = runTest {
+        // At medium a measured paragraph cleanup spent some 1500 tokens thinking first; with
+        // the plain headroom the answer came back cut off halfway (finish reason length).
+        for ((effort, headroom) in listOf("medium" to 2048, "high" to 4096)) {
+            val transport = FakeHttpTransport.json(reply("Ich komme morgen."))
+            val cleanup = ChatCleanup(
+                baseUrl = "https://example.com/v1",
+                model = "some-model",
+                channel = SecureChannel("https://example.com/v1", "Test", transport, null, TrustLevel.CLOUD),
+                apiKeyProvider = { "secret" },
+                extraParams = mapOf("reasoning_effort" to effort),
+            )
+            cleanup.clean("ich komme morgen").getOrThrow()
+            val body = Json.parseToJsonElement(assertIs<HttpBody.Bytes>(transport.requests.single().body).bytes.decodeToString()).jsonObject
+            assertEquals(effort, body["reasoning_effort"]!!.jsonPrimitive.content)
+            assertEquals("ich komme morgen".length / 2 + 256 + headroom, body["max_tokens"]!!.jsonPrimitive.content.toInt(), effort)
+        }
+    }
+
+    @Test
     fun `five minutes of german get through the cleanup`() = runTest {
         val (spoken, tidied) = LongDictation.german()
         val transport = FakeHttpTransport.json(reply(tidied))

@@ -164,4 +164,10 @@
         <item quantity="one">%d word selected</item>
         <item quantity="other">%d words selected</item>
     </plurals>
+    <string name="cleanup_reasoning_title">Thinking level</string>
+    <string name="cleanup_reasoning_default">Default</string>
+    <string name="cleanup_reasoning_none">Off</string>
+    <string name="cleanup_reasoning_low">Low</string>
+    <string name="cleanup_reasoning_medium">Medium</string>
+    <string name="cleanup_reasoning_high">High</string>
 </resources>

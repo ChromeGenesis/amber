@@ -70,13 +70,20 @@ class ChatCleanup(
     ): Result<Cleaned> {
         if (text.isBlank()) return Result.success(Cleaned(text, 0, TrustLevel.ON_DEVICE))
         val startedAt = clock()
+        // A chosen thinking level gets room for its thinking, or a paragraph comes back cut
+        // off halfway: at medium a measured cleanup spent some 1500 tokens thinking first.
+        val headroom = if (templateKwargs.isNotEmpty()) 0 else when (extraParams["reasoning_effort"]) {
+            "medium" -> 2048
+            "high", "xhigh" -> 4096
+            else -> REASONING_HEADROOM
+        }
         val body = buildJsonObject {
             put("model", model)
             put("temperature", 0)
             // A cleaned text is about as long as the dictation; this bounds the bill if a model
             // runs on regardless. A model whose reasoning cannot be switched off spends tokens
             // on it first and gets room for that, or a short dictation comes back empty.
-            put("max_tokens", text.length / 2 + 256 + if (templateKwargs.isEmpty()) REASONING_HEADROOM else 0)
+            put("max_tokens", text.length / 2 + 256 + headroom)
             extraParams.forEach { (k, v) -> put(k, v) }
             if (stream) put("stream", true)
             if (templateKwargs.isNotEmpty()) {

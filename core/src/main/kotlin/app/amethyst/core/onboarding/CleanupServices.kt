@@ -3,6 +3,7 @@ package app.amethyst.core.onboarding
 import app.amethyst.core.engine.AmberCatalog
 import app.amethyst.core.engine.AmberCatalogs
 import app.amethyst.core.engine.CatalogFetch
+import app.amethyst.core.engine.ChatDialect
 import app.amethyst.core.engine.ConfigIssue
 import app.amethyst.core.engine.EngineConfigValidator
 import app.amethyst.core.engine.EngineKind
@@ -168,6 +169,24 @@ object CleanupServices {
     }
 
     /**
+     * The thinking levels a sheet offers for [model] on [provider]: each known model's own
+     * set, the usual set for an own server (asked for only when chosen; the default sends
+     * nothing), and nothing where thinking is already switched per model (Tinfoil, Claude)
+     * or the listed models take no such switch (OpenAI's list).
+     */
+    fun reasoningLevels(provider: ServerProvider, model: String?): List<String> {
+        if (provider.chat == ChatDialect.ANTHROPIC) return emptyList()
+        val id = model?.trim().orEmpty()
+        return when {
+            provider === ServerProviders.GROQ && id.startsWith("qwen") -> listOf("none", "low", "medium", "high")
+            provider === ServerProviders.GROQ -> listOf("low", "medium", "high")
+            provider === ServerProviders.GEMINI -> listOf("low", "medium", "high")
+            provider === ServerProviders.CUSTOM && provider.listedBy == null -> listOf("none", "low", "medium", "high")
+            else -> emptyList()
+        }
+    }
+
+    /**
      * A key typed into [slot]'s sheet. One that by its shape belongs to another known service
      * must not be sent to this one; an own server ([ServiceSlot.SERVER]) may take any - there
      * [KeyVerdict.Other] is a hint, since many services copy OpenAI's key shape.
@@ -216,6 +235,7 @@ object CleanupServices {
         phone: List<String>,
         catalog: AmberCatalog? = null,
         random: () -> Int = { (0..0xffffff).random() },
+        reasoningEffort: String? = null,
     ): ServiceSetup? {
         val chosen = model.trim().takeIf { it.isNotEmpty() } ?: return null
         val usable = row.state == ServiceState.READY || (row.state == ServiceState.NEEDS_KEY && keyGiven)
@@ -224,7 +244,7 @@ object CleanupServices {
             val engine = settings.engines.firstOrNull { it.id == row.engine.id } ?: return null
             if (!sameAddress(engine, row.engine)) return null
             val aliased = if (engine.apiKeyAlias == null) engine.copy(apiKeyAlias = "key.${engine.id}") else engine
-            return ServiceSetup(if (keyGiven) KeyBinding.bind(aliased) else aliased, chosen, catalog, isNew = false, keyGiven = keyGiven)
+            return ServiceSetup(if (keyGiven) KeyBinding.bind(aliased) else aliased, chosen, catalog, isNew = false, keyGiven = keyGiven, reasoningEffort = reasoningEffort)
         }
         return when (row.slot) {
             ServiceSlot.TINFOIL -> {
@@ -232,20 +252,20 @@ object CleanupServices {
                 // Its row has no engine only while none has its id ([rows]).
                 if (settings.engines.any { it.id == tinfoil.id }) return null
                 val engine = EngineConfig.fromPreset(tinfoil, EngineConfig.defaultLanguageTag(tinfoil.kind, phone))
-                ServiceSetup(engine, chosen, null, isNew = true, keyGiven = keyGiven)
+                ServiceSetup(engine, chosen, null, isNew = true, keyGiven = keyGiven, reasoningEffort = reasoningEffort)
             }
-            ServiceSlot.CLAUDE -> CleanupService.setup(settings, CleanupService.claude().copy(cleanupModel = chosen), phone, keyGiven, random)
-            ServiceSlot.GEMINI -> CleanupService.setup(settings, CleanupService.gemini().copy(cleanupModel = chosen), phone, keyGiven, random)
+            ServiceSlot.CLAUDE -> CleanupService.setup(settings, CleanupService.claude().copy(cleanupModel = chosen), phone, keyGiven, random, reasoningEffort)
+            ServiceSlot.GEMINI -> CleanupService.setup(settings, CleanupService.gemini().copy(cleanupModel = chosen), phone, keyGiven, random, reasoningEffort)
             ServiceSlot.GROQ, ServiceSlot.OPENAI -> {
                 val quick = Servers.QUICK.firstOrNull { it.provider === providerOf(row.slot) } ?: return null
-                CleanupService.setup(settings, CleanupService.known(quick).copy(cleanupModel = chosen), phone, keyGiven, random)
+                CleanupService.setup(settings, CleanupService.known(quick).copy(cleanupModel = chosen), phone, keyGiven, random, reasoningEffort)
             }
             ServiceSlot.SERVER -> null
         }
     }
 
     /** The choice [setup] comes to. */
-    fun choice(setup: ServiceSetup): CleanupChoice = CleanupChoice(setup.engine.id, setup.cleanupModel)
+    fun choice(setup: ServiceSetup): CleanupChoice = CleanupChoice(setup.engine.id, setup.cleanupModel, setup.reasoningEffort)
 
     /**
      * [settings] with [setup]'s server in them, and an Amber's list kept; named and bound as the

@@ -164,4 +164,10 @@
         <item quantity="one">%d Wort ausgewählt</item>
         <item quantity="other">%d Wörter ausgewählt</item>
     </plurals>
+    <string name="cleanup_reasoning_title">Nachdenken</string>
+    <string name="cleanup_reasoning_default">Standard</string>
+    <string name="cleanup_reasoning_none">Aus</string>
+    <string name="cleanup_reasoning_low">Niedrig</string>
+    <string name="cleanup_reasoning_medium">Mittel</string>
+    <string name="cleanup_reasoning_high">Hoch</string>
 </resources>

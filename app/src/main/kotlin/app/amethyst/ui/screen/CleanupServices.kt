@@ -540,6 +540,7 @@ internal fun RowSheetBody(
     // carried over. An own server that works without one keeps it a tap away.
     var editKey by remember { mutableStateOf(carriedKey.isNotBlank() || (!row.keyStored && (row.keyRequired || row.state != ServiceState.READY))) }
     var model by remember { mutableStateOf(CleanupServices.preselected(row, inUse).orEmpty()) }
+    var reasoning by remember { mutableStateOf(inUse?.takeIf { it.engineId == row.engine?.id }?.reasoningEffort) }
     var query by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf(initialAnswer) }
     var asking by remember { mutableStateOf(false) }
@@ -601,7 +602,7 @@ internal fun RowSheetBody(
 
     fun use(test: Boolean) {
         if (!canUse) return
-        val setup = CleanupServices.setup(settings, row, model, keyGiven = typed != null, PhoneLocales.tags(), catalog = fresh) ?: return
+        val setup = CleanupServices.setup(settings, row, model, keyGiven = typed != null, PhoneLocales.tags(), catalog = fresh, reasoningEffort = reasoning) ?: return
         // Only a key typed just now can be wrong in a way nothing here has seen. An own server
         // is not tested: its model list is the check, and a cold local model can take long.
         if (!test || typed == null || row.slot == ServiceSlot.SERVER) {
@@ -711,10 +712,14 @@ internal fun RowSheetBody(
                 enabled = !testing,
                 service = row.name(),
                 onQuery = { query = it },
-                onModel = {
-                    model = it
+                onModel = { id ->
+                    model = id
+                    if (reasoning != null && reasoning !in CleanupServices.reasoningLevels(row.provider, id)) reasoning = null
                     failure = null
                 },
+                reasoningLevels = CleanupServices.reasoningLevels(row.provider, model),
+                reasoning = reasoning,
+                onReasoning = { reasoning = it },
             )
         }
         if (onEdit != null) GhostButton(stringResource(R.string.cleanup_edit_server), onEdit, enabled = !testing)
@@ -743,6 +748,7 @@ internal fun NewServerSheetBody(
     var fields by remember { mutableStateOf(initialFields ?: ServiceFields(key = carriedKey)) }
     var answer by remember { mutableStateOf(initialAnswer) }
     var model by remember { mutableStateOf((initialAnswer as? ServiceAnswer.Ready)?.plan?.cleanupModel.orEmpty()) }
+    var reasoning by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var tried by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
@@ -758,6 +764,7 @@ internal fun NewServerSheetBody(
         fields = changed
         answer = null
         model = ""
+        reasoning = null
         query = ""
     }
 
@@ -803,7 +810,7 @@ internal fun NewServerSheetBody(
         if (used || asking) return
         used = true
         val key = fields.key.trim().takeIf { it.isNotEmpty() }
-        onUse(CleanupService.setup(settings, chosen, PhoneLocales.tags(), keyGiven = key != null), key)
+        onUse(CleanupService.setup(settings, chosen, PhoneLocales.tags(), keyGiven = key != null, reasoningEffort = reasoning), key)
     }
 
     SheetBody(
@@ -858,6 +865,9 @@ internal fun NewServerSheetBody(
                 service = catalog(ServerProviders.CUSTOM.name),
                 onQuery = { query = it },
                 onModel = { model = it },
+                reasoningLevels = CleanupServices.reasoningLevels(ServerProviders.CUSTOM, model),
+                reasoning = reasoning,
+                onReasoning = { reasoning = it },
             )
         }
     }
@@ -883,8 +893,12 @@ private fun Models(
     service: String,
     onQuery: (String) -> Unit,
     onModel: (String) -> Unit,
+    reasoningLevels: List<String> = emptyList(),
+    reasoning: String? = null,
+    onReasoning: (String?) -> Unit = {},
 ) {
     val pick: (String) -> Unit = { if (enabled) onModel(it) }
+    val pickReasoning: (String?) -> Unit = { if (enabled) onReasoning(it) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GroupLabel(stringResource(R.string.model_title))
         when (source) {
@@ -946,7 +960,30 @@ private fun Models(
             }
             ModelSource.None -> Hint(stringResource(R.string.cleanup_no_model, service), AmberPalette.Error)
         }
+        if (reasoningLevels.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                GroupLabel(stringResource(R.string.cleanup_reasoning_title))
+                RadioRow(
+                    stringResource(R.string.cleanup_reasoning_default), null,
+                    selected = reasoning == null, onSelect = { pickReasoning(null) },
+                )
+                reasoningLevels.forEach { level ->
+                    RadioRow(
+                        stringResource(reasoningLabel(level)), null,
+                        selected = reasoning == level, onSelect = { pickReasoning(level) },
+                    )
+                }
+            }
+        }
     }
+}
+
+/** A thinking level's label: the words the sheet shows for [level]. */
+private fun reasoningLabel(level: String): Int = when (level) {
+    "none" -> R.string.cleanup_reasoning_none
+    "low" -> R.string.cleanup_reasoning_low
+    "medium" -> R.string.cleanup_reasoning_medium
+    else -> R.string.cleanup_reasoning_high
 }
 
 /** A key, masked: off screenshots, recordings and other eyes. */

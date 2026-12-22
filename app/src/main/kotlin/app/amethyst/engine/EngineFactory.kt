@@ -204,7 +204,12 @@ class EngineFactory(
                 channel = channel,
                 apiKeyProvider = key,
                 templateKwargs = known?.noThinking.orEmpty(),
-                extraParams = known?.extraParams.orEmpty(),
+                // The model's own switches, then the chosen thinking level on top: the choice
+                // wins where both speak, and a typed model's level goes out with nothing else.
+                extraParams = buildMap {
+                    putAll(known?.extraParams.orEmpty())
+                    choice.reasoningEffort?.let { put("reasoning_effort", it) }
+                },
                 // A streamed reply lets the ring follow the cleanup; Amber PC's answers in one piece.
                 stream = provider.streamsChat,
             )

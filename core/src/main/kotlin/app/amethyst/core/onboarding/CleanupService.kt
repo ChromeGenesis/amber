@@ -80,7 +80,7 @@ sealed interface ServiceAnswer {
  * The server engine a cleanup runs on, and its chat model: what Use on a service's sheet comes
  * to ([CleanupServices]). [isNew]: the server is not in the settings yet. [keyGiven]: a key was
  * given just now for this address, so it is bound to it - else the server keeps the binding it
- * has.
+ * has. [reasoningEffort]: the thinking level for the cleanup (null: the model's default).
  */
 data class ServiceSetup(
     val engine: EngineConfig,
@@ -88,6 +88,7 @@ data class ServiceSetup(
     val catalog: AmberCatalog?,
     val isNew: Boolean,
     val keyGiven: Boolean,
+    val reasoningEffort: String? = null,
 )
 
 /**
@@ -180,6 +181,7 @@ object CleanupService {
         phone: List<String>,
         keyGiven: Boolean,
         random: () -> Int = { (0..0xffffff).random() },
+        reasoningEffort: String? = null,
     ): ServiceSetup {
         val address = AmberCatalog.fingerprint(plan.baseUrl)
         val existing = settings.engines.firstOrNull { Servers.isServer(it) && !it.baseUrl.isNullOrBlank() && AmberCatalog.fingerprint(it.baseUrl) == address }
@@ -190,7 +192,7 @@ object CleanupService {
             )
         val engine = base.copy(baseUrl = plan.baseUrl, modelId = base.modelId?.takeIf { it.isNotBlank() } ?: plan.speechModel)
         val bound = if (keyGiven || existing == null) KeyBinding.bind(engine) else engine
-        return ServiceSetup(bound, plan.cleanupModel, plan.catalog, isNew = existing == null, keyGiven = keyGiven)
+        return ServiceSetup(bound, plan.cleanupModel, plan.catalog, isNew = existing == null, keyGiven = keyGiven, reasoningEffort = reasoningEffort)
     }
 
     private fun probe(address: String): EngineConfig =
