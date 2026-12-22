@@ -169,13 +169,15 @@ object CleanupServices {
     }
 
     /**
-     * The thinking levels a sheet offers for [model] on [provider]: each known model's own
-     * set, the usual set for an own server (asked for only when chosen; the default sends
-     * nothing), and nothing where thinking is already switched per model (Tinfoil, Claude)
-     * or the listed models take no such switch (OpenAI's list).
+     * The thinking levels a sheet offers for [model] on [provider]: [detected] is what the
+     * server's own model list reported for this very model and wins over every set below.
+     * Without it: each known model's own set, the usual set for an own server (asked for only
+     * when chosen; the default sends nothing), and nothing where thinking is already switched
+     * per model (Tinfoil, Claude) or the listed models take no such switch (OpenAI's list).
      */
-    fun reasoningLevels(provider: ServerProvider, model: String?): List<String> {
+    fun reasoningLevels(provider: ServerProvider, model: String?, detected: List<String>? = null): List<String> {
         if (provider.chat == ChatDialect.ANTHROPIC) return emptyList()
+        detected?.let { return it }
         val id = model?.trim().orEmpty()
         return when {
             provider === ServerProviders.GROQ && id.startsWith("qwen") -> listOf("none", "low", "medium", "high")

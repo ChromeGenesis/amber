@@ -170,4 +170,8 @@
     <string name="cleanup_reasoning_low">Niedrig</string>
     <string name="cleanup_reasoning_medium">Mittel</string>
     <string name="cleanup_reasoning_high">Hoch</string>
+    <string name="cleanup_reasoning_minimal">Minimal</string>
+    <string name="cleanup_reasoning_xhigh">Extra hoch</string>
+    <string name="cleanup_reasoning_max">Max</string>
+    <string name="cleanup_no_match">Kein Modell passt zur Suche.</string>
 </resources>

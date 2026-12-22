@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +61,7 @@ import app.amethyst.Texts
 import app.amethyst.core.engine.AmberMachine
 import app.amethyst.core.engine.EnginePresets
 import app.amethyst.core.engine.EnginePresets.ModelChoice
+import app.amethyst.core.engine.ListedModel
 import app.amethyst.core.engine.ModelList
 import app.amethyst.core.engine.ServerProviders
 import app.amethyst.core.onboarding.CleanupService
@@ -501,8 +505,8 @@ private sealed interface ModelSource {
     /** The service's own list, or an Amber's: names, notes, a recommended one. */
     data class Listed(val models: List<ModelChoice>, val by: AmberMachine?) : ModelSource
 
-    /** Another server's ids, searched when there are many. */
-    data class Ids(val ids: List<String>) : ModelSource
+    /** Another server's models: every id, sorted in the sheet, with what the server reported. */
+    data class Ids(val ids: List<String>, val details: Map<String, ListedModel> = emptyMap()) : ModelSource
 
     /** No list: the name is typed. [answered] says whether the server answered at all; null when it was not asked. */
     data class Typed(val answered: Boolean?) : ModelSource
@@ -586,7 +590,7 @@ internal fun RowSheetBody(
     val source: ModelSource = when (val said = answer) {
         is ServiceAnswer.Ready -> fresh?.let { ModelSource.Listed(CleanupServices.listed(ServerProviders.fromCatalog(it)), null) } ?: ModelSource.None
         ServiceAnswer.NoCleanupModel -> ModelSource.None
-        is ServiceAnswer.Pick -> ModelSource.Ids(said.models)
+        is ServiceAnswer.Pick -> ModelSource.Ids(said.models, said.details)
         is ServiceAnswer.Type -> ModelSource.Typed(said.answered)
         null -> when {
             asking -> ModelSource.Asking
@@ -595,6 +599,9 @@ internal fun RowSheetBody(
             else -> ModelSource.Typed(null)
         }
     }
+
+    fun levelsFor(id: String): List<String> =
+        CleanupServices.reasoningLevels(row.provider, id, (source as? ModelSource.Ids)?.details?.get(id)?.reasoningEfforts)
 
     val keyOk = typed != null || row.state == ServiceState.READY
     val canUse = !testing && !used && row.state != ServiceState.NEEDS_SETUP && keyOk &&
@@ -714,10 +721,10 @@ internal fun RowSheetBody(
                 onQuery = { query = it },
                 onModel = { id ->
                     model = id
-                    if (reasoning != null && reasoning !in CleanupServices.reasoningLevels(row.provider, id)) reasoning = null
+                    if (reasoning != null && reasoning !in levelsFor(id)) reasoning = null
                     failure = null
                 },
-                reasoningLevels = CleanupServices.reasoningLevels(row.provider, model),
+                reasoningLevels = levelsFor(model),
                 reasoning = reasoning,
                 onReasoning = { reasoning = it },
             )
@@ -800,7 +807,7 @@ internal fun NewServerSheetBody(
     val source: ModelSource? = when (val said = answer) {
         is ServiceAnswer.Ready -> said.plan.catalog?.let { ModelSource.Listed(CleanupServices.listed(ServerProviders.fromCatalog(it)), null) }
         ServiceAnswer.NoCleanupModel -> ModelSource.None
-        is ServiceAnswer.Pick -> ModelSource.Ids(said.models)
+        is ServiceAnswer.Pick -> ModelSource.Ids(said.models, said.details)
         is ServiceAnswer.Type -> ModelSource.Typed(said.answered)
         null -> null
     }
@@ -865,7 +872,7 @@ internal fun NewServerSheetBody(
                 service = catalog(ServerProviders.CUSTOM.name),
                 onQuery = { query = it },
                 onModel = { model = it },
-                reasoningLevels = CleanupServices.reasoningLevels(ServerProviders.CUSTOM, model),
+                reasoningLevels = CleanupServices.reasoningLevels(ServerProviders.CUSTOM, model, (source as? ModelSource.Ids)?.details?.get(model)?.reasoningEfforts),
                 reasoning = reasoning,
                 onReasoning = { reasoning = it },
             )
@@ -916,8 +923,15 @@ private fun Models(
                 }
             }
             is ModelSource.Ids -> {
-                // OpenRouter lists hundreds: a long list is searched, a few rows at most.
-                if (CleanupService.searchable(source.ids)) {
+                // The whole list, sorted, in its own scrolling box: searching narrows it, and
+                // nobody has to know a model's name before the list will show it. A long
+                // server list (OpenCode sends over a hundred) stays one scroll away.
+                val all = remember(source.ids) { source.ids.sorted() }
+                val q = query.trim()
+                val shown = if (q.isEmpty()) all else all.filter { id ->
+                    id.contains(q, ignoreCase = true) || source.details[id]?.name?.contains(q, ignoreCase = true) == true
+                }
+                if (all.size > 24) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = onQuery,
@@ -927,13 +941,18 @@ private fun Models(
                         colors = fieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Hint(stringResource(R.string.cleanup_step_search_models, source.ids.size))
+                    Hint(stringResource(R.string.cleanup_step_search_models, all.size))
                 }
-                val shown = CleanupService.shownModels(source.ids, query)
                 Column {
-                    shown.forEach { id -> RadioRow(id, null, selected = model == id, onSelect = { pick(id) }) }
                     // Picked, then searched past - or in use and no longer listed: it stays in view as chosen.
                     if (model.isNotBlank() && model !in shown) RadioRow(model, null, selected = true, onSelect = {})
+                    if (shown.isEmpty() && q.isNotEmpty()) Hint(stringResource(R.string.cleanup_no_match))
+                    LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                        items(shown, key = { it }) { id ->
+                            val detail = source.details[id]
+                            RadioRow(detail?.name ?: id, detail?.name?.let { id }, selected = model == id, onSelect = { pick(id) })
+                        }
+                    }
                 }
             }
             is ModelSource.Typed -> {
@@ -981,8 +1000,11 @@ private fun Models(
 /** A thinking level's label: the words the sheet shows for [level]. */
 private fun reasoningLabel(level: String): Int = when (level) {
     "none" -> R.string.cleanup_reasoning_none
+    "minimal" -> R.string.cleanup_reasoning_minimal
     "low" -> R.string.cleanup_reasoning_low
     "medium" -> R.string.cleanup_reasoning_medium
+    "xhigh" -> R.string.cleanup_reasoning_xhigh
+    "max" -> R.string.cleanup_reasoning_max
     else -> R.string.cleanup_reasoning_high
 }
 

@@ -8,6 +8,7 @@ import app.amethyst.core.engine.EngineConfigValidator
 import app.amethyst.core.engine.EngineKind
 import app.amethyst.core.engine.EnginePresets
 import app.amethyst.core.engine.KeyBinding
+import app.amethyst.core.engine.ListedModel
 import app.amethyst.core.engine.ModelList
 import app.amethyst.core.engine.ServerProviders
 import app.amethyst.core.engine.Servers
@@ -70,7 +71,7 @@ sealed interface ServiceAnswer {
     data object NoCleanupModel : ServiceAnswer
 
     /** Another server listed its models: one is picked. */
-    data class Pick(val baseUrl: String, val models: List<String>) : ServiceAnswer
+    data class Pick(val baseUrl: String, val models: List<String>, val details: Map<String, ListedModel> = emptyMap()) : ServiceAnswer
 
     /** No list to pick from - the model's name is typed. [answered]: the server answered, with an empty list. */
     data class Type(val baseUrl: String, val answered: Boolean) : ServiceAnswer
@@ -143,7 +144,7 @@ object CleanupService {
                 if (cleanup == null) ServiceAnswer.NoCleanupModel
                 else ServiceAnswer.Ready(ServicePlan(address, speech, cleanup, catalog))
             }
-            is ModelList.Plain -> if (list.ids.isEmpty()) ServiceAnswer.Type(address, answered = true) else ServiceAnswer.Pick(address, list.ids)
+            is ModelList.Plain -> if (list.ids.isEmpty()) ServiceAnswer.Type(address, answered = true) else ServiceAnswer.Pick(address, list.ids, list.models.associateBy { it.id })
             is ModelList.Failed -> ServiceAnswer.Type(address, answered = false)
         }
     }

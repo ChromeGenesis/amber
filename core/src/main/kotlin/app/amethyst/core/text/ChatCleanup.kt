@@ -74,7 +74,7 @@ class ChatCleanup(
         // off halfway: at medium a measured cleanup spent some 1500 tokens thinking first.
         val headroom = if (templateKwargs.isNotEmpty()) 0 else when (extraParams["reasoning_effort"]) {
             "medium" -> 2048
-            "high", "xhigh" -> 4096
+            "high", "xhigh", "max" -> 4096
             else -> REASONING_HEADROOM
         }
         val body = buildJsonObject {
