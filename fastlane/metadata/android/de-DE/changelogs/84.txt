@@ -1,0 +1,1 @@
+- Persönliches Wörterbuch als Wörterbuch neu gebaut: eigene Seite, Wörter von A bis Z unter Buchstabenüberschriften, Buchstabenleiste zum Springen und Suche plus Hinzufügen immer oben. Textbausteine bekommen dasselbe Layout. App-Stile sortieren alphabetisch.

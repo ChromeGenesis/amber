@@ -1,0 +1,1 @@
+- Personal dictionary rebuilt as a dictionary: its own page, words A-Z under letter headings, a letter rail to jump to a letter, and search and add always at the top. Snippets get the same layout. App styles sort alphabetically.
