@@ -93,7 +93,7 @@ import app.amethyst.ui.words
 import kotlin.math.roundToInt
 
 /** Where a settings row leads. */
-enum class SettingsPage { RECOGNITION, CLEANUP, FALLBACK, RECORDING, INSERTING, APP_STYLES, BUBBLE, QUICK_MENU, COMMANDS, HISTORY, STATS, RELIABILITY, DIAGNOSTICS, UPDATES, LICENSES, SNIPPETS, PROMPTS }
+enum class SettingsPage { RECOGNITION, CLEANUP, FALLBACK, RECORDING, INSERTING, APP_STYLES, BUBBLE, QUICK_MENU, COMMANDS, HISTORY, STATS, RELIABILITY, DIAGNOSTICS, UPDATES, LICENSES, SNIPPETS, PROMPTS, DICTIONARY }
 
 /**
  * Amber's settings in groups: the most used, the per-app styles, the advanced ones and Amber

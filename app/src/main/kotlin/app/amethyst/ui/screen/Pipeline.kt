@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -29,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,6 +68,8 @@ import app.amethyst.ui.GhostButton
 import app.amethyst.ui.GroupLabel
 import app.amethyst.ui.GlassSheen
 import app.amethyst.ui.Hint
+import app.amethyst.ui.NavRow
+import app.amethyst.ui.PageGutter
 import app.amethyst.ui.LearnMore
 import app.amethyst.ui.liquidGlass
 import app.amethyst.ui.RadioRow
@@ -78,6 +85,7 @@ import app.amethyst.ui.theme.AmberShapes
 import app.amethyst.ui.theme.badgeLabel
 import app.amethyst.ui.words
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Who rewrites the recognized text, chosen apart from who recognizes it: local Whisper can be
@@ -92,6 +100,7 @@ fun CleanupScreen(
     modifier: Modifier = Modifier,
     // For the screenshots: a sheet open.
     initialSheet: ServiceSheet? = null,
+    onOpenDictionary: () -> Unit = {},
 ) {
     val services = rememberServiceRows(settings, access)
     // A cleanup whose server was removed runs nowhere: shown as off, which is what happens.
@@ -128,7 +137,7 @@ fun CleanupScreen(
             )
             LearnMore(stringResource(R.string.cleanup_who_more))
         }
-        CleanupDictionaryCard(settings, access.onUpdateSettings)
+        CleanupDictionaryCard(settings, access.onUpdateSettings, onOpenDictionary)
         // The instructions and the prompt live on their own page now, one tap from
         // Home under Your words - not at the bottom of this page.
     }
@@ -151,53 +160,19 @@ fun PromptsScreen(
 private const val ADDITION_SAVE_MS = 600L
 
 /**
- * The personal dictionary: one row per word, a dialog to add or edit it, and the switch that
- * turns a hint into an exact replacement. Always on the Cleanup page - a name the recognizer
- * keeps missing is not an advanced setting.
+ * The personal dictionary's place on the Cleanup page: the learning switch and one row into
+ * the dictionary itself. The words live on their own page ([DictionaryScreen]) - a list that
+ * only grows does not belong at the bottom of this one.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CleanupDictionaryCard(
     settings: AmethystSettings,
     onUpdateSettings: ((AmethystSettings) -> AmethystSettings) -> Unit,
+    onOpenDictionary: () -> Unit,
 ) {
-    var editing by remember { mutableStateOf<Int?>(null) }
-    var selecting by remember { mutableStateOf(false) }
-    var selectedTerms by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    val entries = settings.personalDictionary
-    // Newest first: the latest learned or added word sits at the top, not at the
-    // bottom of a list that only grows. Rows keep their real index for the dialog.
-    val needle = query.trim().lowercase()
-    val displayed = entries.withIndex().reversed().filter { (_, entry) ->
-        needle.isEmpty() || needle in entry.term.lowercase() ||
-            entry.heard.any { needle in it.lowercase() }
-    }
-
-    fun toggleTerm(term: String) {
-        selectedTerms = if (term in selectedTerms) selectedTerms - term else selectedTerms + term
-    }
-
     SectionCard(
         title = stringResource(R.string.dictionary_title),
         learnMore = stringResource(R.string.dictionary_more),
-        trailing = if (entries.isEmpty()) {
-            null
-        } else {
-            {
-                IconButton(onClick = {
-                    selecting = !selecting
-                    if (!selecting) selectedTerms = emptySet()
-                }) {
-                    Icon(
-                        if (selecting) AmberIcons.Close else AmberIcons.Checklist,
-                        contentDescription = stringResource(R.string.dictionary_select),
-                        tint = if (selecting) AmberPalette.Muted else AmberPalette.Primary,
-                    )
-                }
-            }
-        },
     ) {
         ToggleRow(
             stringResource(R.string.dictionary_learn),
@@ -205,73 +180,64 @@ private fun CleanupDictionaryCard(
             checked = settings.learnFromCorrections,
             onChange = { on -> onUpdateSettings { it.copy(learnFromCorrections = on) } },
         )
-        if (entries.isEmpty()) Hint(stringResource(R.string.dictionary_empty))
-        if (entries.isNotEmpty()) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text(stringResource(R.string.dictionary_search)) },
-                singleLine = true,
-                shape = AmberShapes.Inner,
-                colors = fieldColors(),
-                modifier = Modifier.fillMaxWidth(),
-            )
+        NavRow(
+            title = stringResource(R.string.dictionary_manage),
+            summary = pluralStringResource(R.plurals.dictionary_count, settings.personalDictionary.size, settings.personalDictionary.size),
+            onClick = onOpenDictionary,
+        )
+    }
+}
+
+/**
+ * The personal dictionary as a dictionary: words A-Z under letter headings that stick while
+ * scrolling, a letter rail on the edge to jump to a letter, and search plus add pinned at
+ * the top - never behind a scroll. One row per word, a dialog to add or edit it, long-press
+ * to select several for deleting.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DictionaryScreen(
+    settings: AmethystSettings,
+    onUpdateSettings: ((AmethystSettings) -> AmethystSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var editing by remember { mutableStateOf<Int?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var selectedTerms by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val entries = settings.personalDictionary
+    val needle = query.trim().lowercase()
+    // Alphabetical, as a dictionary is: a word is found by its first letter, not by the day
+    // it was learned. Rows keep their real index for the dialog.
+    val sections = entries.withIndex()
+        .filter { (_, entry) ->
+            needle.isEmpty() || needle in entry.term.lowercase() ||
+                entry.heard.any { needle in it.lowercase() }
         }
-        if (needle.isNotEmpty() && displayed.isEmpty()) {
-            Hint(stringResource(R.string.dictionary_search_none, query.trim()))
-        }
-        displayed.forEachIndexed { displayIndex, indexed ->
-            val index = indexed.index
-            val entry = indexed.value
-            if (displayIndex > 0) RowDivider()
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(AmberShapes.Inner)
-                    .combinedClickable(
-                        onClick = { if (selecting) toggleTerm(entry.term) else editing = index },
-                        onLongClick = {
-                            if (!selecting) {
-                                selecting = true
-                                toggleTerm(entry.term)
-                            }
-                        },
-                    )
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (selecting) {
-                    // Visual only: the row handles the tap, so the checkbox never toggles twice.
-                    Checkbox(
-                        checked = entry.term in selectedTerms,
-                        onCheckedChange = null,
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = AmberPalette.Primary,
-                            uncheckedColor = AmberPalette.Muted,
-                            checkmarkColor = AmberPalette.Background,
-                        ),
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(entry.term, style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text)
-                    val heard = entry.heard.filter { it.isNotBlank() }
-                    if (heard.isNotEmpty()) {
-                        Hint(
-                            stringResource(
-                                if (entry.correct) R.string.dictionary_fixes else R.string.dictionary_hears,
-                                heard.joinToString(", "),
-                            ),
-                        )
-                    }
-                }
-                if (!selecting) ChevronRight()
-            }
-        }
+        .sortedBy { it.value.term.lowercase() }
+        .groupBy { sectionLetter(it.value.term) }
+        .entries
+        .sortedWith(compareBy({ if (it.key == "#") 1 else 0 }, { it.key }))
+    val sectionStarts = mutableMapOf<String, Int>()
+    var flatAt = 0
+    for ((letter, rows) in sections) {
+        sectionStarts[letter] = flatAt
+        flatAt += 1 + rows.size
+    }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    fun toggleTerm(term: String) {
+        selectedTerms = if (term in selectedTerms) selectedTerms - term else selectedTerms + term
+    }
+
+    Column(modifier.fillMaxSize().padding(horizontal = PageGutter)) {
         if (selecting) {
             Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     pluralStringResource(R.plurals.dictionary_selected_count, selectedTerms.size, selectedTerms.size),
@@ -285,12 +251,101 @@ private fun CleanupDictionaryCard(
                         color = if (selectedTerms.isNotEmpty()) AmberPalette.Error else AmberPalette.Muted,
                     )
                 }
+                IconButton(onClick = {
+                    selecting = false
+                    selectedTerms = emptySet()
+                }) {
+                    Icon(AmberIcons.Close, contentDescription = stringResource(R.string.cancel), tint = AmberPalette.Muted)
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.dictionary_search)) },
+                    singleLine = true,
+                    shape = AmberShapes.Inner,
+                    colors = fieldColors(),
+                    modifier = Modifier.weight(1f),
+                )
+                if (entries.isNotEmpty()) {
+                    IconButton(onClick = { selecting = true }) {
+                        Icon(AmberIcons.Checklist, contentDescription = stringResource(R.string.dictionary_select), tint = AmberPalette.Primary)
+                    }
+                }
+                if (entries.size < PersonalDictionary.MAX_ENTRIES) {
+                    IconButton(onClick = { editing = -1 }) {
+                        Icon(AmberIcons.Add, contentDescription = stringResource(R.string.dictionary_add), tint = AmberPalette.Primary)
+                    }
+                }
             }
         }
-        if (entries.size < PersonalDictionary.MAX_ENTRIES) {
-            GhostButton(stringResource(R.string.dictionary_add), onClick = { editing = -1 })
-        } else {
+        if (entries.size >= PersonalDictionary.MAX_ENTRIES) {
             Hint(stringResource(R.string.dictionary_full, PersonalDictionary.MAX_ENTRIES))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                entries.isEmpty() -> Hint(stringResource(R.string.dictionary_empty), modifier = Modifier.padding(top = 16.dp))
+                sections.isEmpty() -> Hint(stringResource(R.string.dictionary_search_none, query.trim()), modifier = Modifier.padding(top = 16.dp))
+                else -> {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                        sections.forEach { (letter, rows) ->
+                            stickyHeader(key = "h-$letter") {
+                                Text(
+                                    letter,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = AmberPalette.Primary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(AmberPalette.Background)
+                                        .padding(vertical = 6.dp),
+                                )
+                            }
+                            itemsIndexed(rows, key = { _, indexed -> "e-${indexed.value.term}" }) { rowAt, indexed ->
+                                if (rowAt > 0) RowDivider()
+                                DictionaryEntryRow(
+                                    entry = indexed.value,
+                                    selecting = selecting,
+                                    checked = indexed.value.term in selectedTerms,
+                                    onClick = { if (selecting) toggleTerm(indexed.value.term) else editing = indexed.index },
+                                    onLongClick = {
+                                        if (!selecting) {
+                                            selecting = true
+                                            toggleTerm(indexed.value.term)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (sections.size > 1) {
+                        Column(
+                            Modifier.align(Alignment.CenterEnd).padding(end = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            sections.forEach { (letter, _) ->
+                                Text(
+                                    letter,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = AmberPalette.Primary,
+                                    modifier = Modifier
+                                        .clickable {
+                                            sectionStarts[letter]?.let { at ->
+                                                scope.launch { listState.animateScrollToItem(at) }
+                                            }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -368,6 +423,69 @@ private fun CleanupDictionaryCard(
         },
         onDismiss = { editing = null },
     )
+}
+
+/** The section a [term] sorts under: its first letter, folded (Ä under A, ß under S). */
+private fun sectionLetter(term: String): String {
+    val first = term.trim().firstOrNull() ?: return "#"
+    return when (val upper = first.uppercase()) {
+        "Ä", "À", "Á", "Â", "Ã", "Å" -> "A"
+        "È", "É", "Ê", "Ë" -> "E"
+        "Ì", "Í", "Î", "Ï" -> "I"
+        "Ò", "Ó", "Ô", "Õ" -> "O"
+        "Ù", "Ú", "Û" -> "U"
+        "Ç" -> "C"
+        "Ñ" -> "N"
+        "SS" -> "S"
+        else -> upper.takeIf { it.length == 1 && it.first() in 'A'..'Z' } ?: "#"
+    }
+}
+
+/** One dictionary word: its spelling, what the recognizer writes instead, and the way in. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DictionaryEntryRow(
+    entry: DictionaryEntry,
+    selecting: Boolean,
+    checked: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(AmberShapes.Inner)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (selecting) {
+            // Visual only: the row handles the tap, so the checkbox never toggles twice.
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = AmberPalette.Primary,
+                    uncheckedColor = AmberPalette.Muted,
+                    checkmarkColor = AmberPalette.Background,
+                ),
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(entry.term, style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text)
+            val heard = entry.heard.filter { it.isNotBlank() }
+            if (heard.isNotEmpty()) {
+                Hint(
+                    stringResource(
+                        if (entry.correct) R.string.dictionary_fixes else R.string.dictionary_hears,
+                        heard.joinToString(", "),
+                    ),
+                )
+            }
+        }
+        if (!selecting) ChevronRight()
+    }
 }
 
 /** One word: its spelling, the forms the recognizer writes instead, and whether they always replace. */

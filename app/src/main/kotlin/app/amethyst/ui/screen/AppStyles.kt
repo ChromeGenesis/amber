@@ -134,7 +134,7 @@ fun AppStylesScreen(
                 else -> stringResource(R.string.styles_more_none)
             },
         ) {
-            settings.profiles.forEach { profile ->
+            settings.profiles.sortedBy { it.label.lowercase() }.forEach { profile ->
                 NavRow(
                     profile.label,
                     profile.summary(settings),

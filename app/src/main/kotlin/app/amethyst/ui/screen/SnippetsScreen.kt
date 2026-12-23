@@ -1,12 +1,18 @@
 package app.amethyst.ui.screen
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -25,11 +31,12 @@ import androidx.compose.ui.unit.dp
 import app.amethyst.R
 import app.amethyst.core.settings.AmethystSettings
 import app.amethyst.core.text.Snippet
+import app.amethyst.ui.AmberIcons
 import app.amethyst.ui.ChevronRight
 import app.amethyst.ui.GhostButton
 import app.amethyst.ui.Hint
 import app.amethyst.ui.RowDivider
-import app.amethyst.ui.SectionCard
+import app.amethyst.ui.PageGutter
 import app.amethyst.ui.theme.AmberPalette
 import app.amethyst.ui.theme.AmberShapes
 
@@ -45,38 +52,67 @@ fun SnippetsScreen(
     modifier: Modifier = Modifier,
 ) {
     var editing by remember { mutableStateOf<Int?>(null) }
+    var query by remember { mutableStateOf("") }
     val snippets = settings.snippets
+    val needle = query.trim().lowercase()
+    // Alphabetical by trigger, like the dictionary: found by its first letters, not by
+    // the day it was added. Rows keep their real index for the dialog.
+    val displayed = snippets.withIndex()
+        .filter { needle.isEmpty() || needle in it.value.trigger.lowercase() || needle in it.value.text.lowercase() }
+        .sortedBy { it.value.trigger.lowercase() }
 
-    SubPage(modifier) {
-        SectionCard(title = stringResource(R.string.settings_snippets)) {
-            if (snippets.isEmpty()) {
-                Hint(stringResource(R.string.snippets_empty))
+    Column(modifier.fillMaxSize().padding(horizontal = PageGutter)) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (snippets.isNotEmpty()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.snippets_search)) },
+                    singleLine = true,
+                    shape = AmberShapes.Inner,
+                    colors = fieldColors(),
+                    modifier = Modifier.weight(1f),
+                )
             }
-            snippets.forEachIndexed { index, snippet ->
-                if (index > 0) RowDivider()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(AmberShapes.Inner)
-                        .clickable { editing = index }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(snippet.trigger, style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text)
-                        Text(
-                            snippet.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AmberPalette.Muted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            IconButton(onClick = { editing = -1 }) {
+                Icon(AmberIcons.Add, contentDescription = stringResource(R.string.snippets_add), tint = AmberPalette.Primary)
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                snippets.isEmpty() -> Hint(stringResource(R.string.snippets_empty), modifier = Modifier.padding(top = 16.dp))
+                displayed.isEmpty() -> Hint(stringResource(R.string.snippets_no_match), modifier = Modifier.padding(top = 16.dp))
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    itemsIndexed(displayed, key = { _, indexed -> "s-${indexed.index}" }) { at, indexed ->
+                        if (at > 0) RowDivider()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(AmberShapes.Inner)
+                                .clickable { editing = indexed.index }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(indexed.value.trigger, style = MaterialTheme.typography.bodyLarge, color = AmberPalette.Text)
+                                Text(
+                                    indexed.value.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AmberPalette.Muted,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            ChevronRight()
+                        }
                     }
-                    ChevronRight()
                 }
             }
-            GhostButton(stringResource(R.string.snippets_add), onClick = { editing = -1 })
         }
     }
 

@@ -174,4 +174,7 @@
     <string name="cleanup_reasoning_xhigh">Extra hoch</string>
     <string name="cleanup_reasoning_max">Max</string>
     <string name="cleanup_no_match">Kein Modell passt zur Suche.</string>
+    <string name="dictionary_manage">Wörter verwalten</string>
+    <string name="snippets_search">Snippets suchen</string>
+    <string name="snippets_no_match">Kein Snippet passt zur Suche.</string>
 </resources>

@@ -90,6 +90,7 @@ import app.amethyst.ui.screen.AppStylesScreen
 import app.amethyst.ui.screen.BubbleScreen
 import app.amethyst.ui.screen.CleanupAccess
 import app.amethyst.ui.screen.CleanupScreen
+import app.amethyst.ui.screen.DictionaryScreen
 import app.amethyst.ui.screen.PromptsScreen
 import app.amethyst.ui.screen.DiagnosticsScreen
 import app.amethyst.ui.screen.EngineDetailScreen
@@ -389,6 +390,7 @@ private fun Screen.title(): String = when (this) {
             SettingsPage.HISTORY -> R.string.settings_history
             SettingsPage.SNIPPETS -> R.string.settings_snippets
             SettingsPage.PROMPTS -> R.string.home_prompts_title
+            SettingsPage.DICTIONARY -> R.string.dictionary_title
             SettingsPage.STATS -> R.string.settings_statistics
             SettingsPage.RELIABILITY -> R.string.settings_reliability
             SettingsPage.DIAGNOSTICS -> R.string.settings_diagnostics
@@ -705,7 +707,12 @@ private fun AmethystScreens(
                                 onOpenEngine = { engineId -> open(Screen.EngineDetail(engineId)) },
                                 onDeleteKey = { alias -> graph.secretStore.clear(alias) },
                             )
-                            SettingsPage.CLEANUP -> CleanupScreen(settings = settings, access = cleanupAccess)
+                            SettingsPage.CLEANUP -> CleanupScreen(
+                                settings = settings,
+                                access = cleanupAccess,
+                                onOpenDictionary = { open(Screen.Page(SettingsPage.DICTIONARY)) },
+                            )
+                            SettingsPage.DICTIONARY -> DictionaryScreen(settings, ::updateSettings)
                             SettingsPage.FALLBACK -> FallbackScreen(settings, ::updateSettings)
                             SettingsPage.RECORDING -> RecordingScreen(settings, ::updateSettings)
                             SettingsPage.INSERTING -> InsertingScreen(settings, ::updateSettings)
