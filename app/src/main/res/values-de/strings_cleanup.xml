@@ -177,4 +177,7 @@
     <string name="dictionary_manage">Wörter verwalten</string>
     <string name="snippets_search">Snippets suchen</string>
     <string name="snippets_no_match">Kein Snippet passt zur Suche.</string>
+    <string name="prompts_system_title">Systemprompt</string>
+    <string name="prompts_system_note">Dein Text ersetzt die eingebauten Regeln. Wörterbuch, dein Zusatz und eine eigene App-Anweisung folgen danach weiterhin.</string>
+    <string name="prompts_system_reset">Auf den eingebauten Prompt zurücksetzen</string>
 </resources>

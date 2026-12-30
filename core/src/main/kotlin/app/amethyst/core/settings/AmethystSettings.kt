@@ -270,6 +270,13 @@ data class AmethystSettings(
      */
     val cleanupInstruction: String? = app.amethyst.core.text.PersonalDefaults.CLEANUP_INSTRUCTION,
     /**
+     * The user's own system prompt, replacing the built-in rules when set; null keeps the
+     * built-in prompt ([app.amethyst.core.text.ChatCleanup.systemPrompt]). The dictionary
+     * block and the general and per-app additions still follow it. Absent in older
+     * settings: none.
+     */
+    val systemPromptOverride: String? = null,
+    /**
      * The names and terms of the user's personal dictionary: a recognition hint, a list of
      * spellings for the cleanup, and - for a [DictionaryEntry.correct] entry - exact
      * replacements after it. See [app.amethyst.core.text.PersonalDictionary].

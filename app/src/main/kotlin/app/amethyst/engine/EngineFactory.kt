@@ -196,6 +196,7 @@ class EngineFactory(
                 apiKeyProvider = key,
                 service = config.displayName,
                 thinkingOff = known?.thinkingOff,
+                systemPromptOverride = settings.systemPromptOverride,
             )
             // The same backend for every other server: only the model's own switches differ.
             ChatDialect.OPENAI -> ChatCleanup(
@@ -212,6 +213,7 @@ class EngineFactory(
                 },
                 // A streamed reply lets the ring follow the cleanup; Amber PC's answers in one piece.
                 stream = provider.streamsChat,
+                systemPromptOverride = settings.systemPromptOverride,
             )
         }
     }

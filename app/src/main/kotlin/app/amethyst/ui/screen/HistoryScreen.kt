@@ -648,6 +648,7 @@ private fun buildReviewReport(settings: AmethystSettings, entries: List<Dictatio
         null,
         settings.cleanupInstruction,
         dictionary = settings.personalDictionary,
+        systemPromptOverride = settings.systemPromptOverride,
     )
     val engines = settings.engines.associateBy { it.id }
     val finished = entries.filter { it.finished }

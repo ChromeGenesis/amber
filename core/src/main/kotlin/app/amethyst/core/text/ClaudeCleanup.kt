@@ -42,6 +42,8 @@ class ClaudeCleanup(
     /** The thinking type that turns this model's thinking off ("disabled", "between_tools"); null sends none. */
     private val thinkingOff: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The user's own system prompt replacing the built-in rules; null: the built-in prompt. */
+    private val systemPromptOverride: String? = null,
 ) : TextCleanup {
 
     override suspend fun warmUp(): Boolean = channel.warmUp(OpenAiCompatibleEngine.apiRoot(baseUrl))
@@ -103,7 +105,7 @@ class ClaudeCleanup(
         // As long as the dictation and a little more; with thinking left on, room for it too,
         // or a short dictation comes back cut off.
         put("max_tokens", text.length / 2 + 256 + if (thinkingOff == null) THINKING_HEADROOM else 0)
-        put("system", ChatCleanup.systemPrompt(style, instruction, generalInstruction, language, dictionary, level))
+        put("system", ChatCleanup.systemPrompt(style, instruction, generalInstruction, language, dictionary, level, systemPromptOverride))
         thinkingOff?.let { type -> put("thinking", buildJsonObject { put("type", type) }) }
         put(
             "messages",

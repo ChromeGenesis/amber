@@ -152,6 +152,7 @@ fun PromptsScreen(
 ) {
     SubPage(modifier) {
         CleanupInstructionCard(settings, onUpdateSettings)
+        SystemPromptCard(settings, onUpdateSettings)
         CleanupPromptCard(settings)
     }
 }
@@ -571,6 +572,72 @@ private fun DictionaryDialog(
     )
 }
 
+/**
+ * The system prompt itself, editable: the field starts with the prompt as sent (the built-in
+ * one, with the dictionary in it), and typing saves the text as the user's own prompt in
+ * place of the built-in rules. Clearing it or resetting brings the built-in prompt back.
+ */
+@Composable
+private fun SystemPromptCard(
+    settings: AmethystSettings,
+    onUpdateSettings: ((AmethystSettings) -> AmethystSettings) -> Unit,
+) {
+    val builtIn = remember(settings.cleanupInstruction, settings.personalDictionary) {
+        ChatCleanup.systemPrompt(
+            WritingStyle.AS_SPOKEN,
+            null,
+            settings.cleanupInstruction,
+            dictionary = settings.personalDictionary,
+        )
+    }
+    var text by remember(settings.systemPromptOverride) {
+        mutableStateOf(settings.systemPromptOverride ?: builtIn)
+    }
+    // Untouched, the field follows the built-in prompt (a learned dictionary word changes
+    // it); once the user edits, the field is theirs and stays.
+    LaunchedEffect(builtIn) {
+        if (settings.systemPromptOverride == null) text = builtIn
+    }
+
+    fun persist() {
+        val value = text.trim()
+        val stored = when {
+            value.isEmpty() -> null
+            value == builtIn.trim() -> null
+            else -> value.take(ChatCleanup.MAX_SYSTEM_PROMPT_CHARS)
+        }
+        if (stored != settings.systemPromptOverride) onUpdateSettings { it.copy(systemPromptOverride = stored) }
+    }
+
+    SectionCard(title = stringResource(R.string.prompts_system_title)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it.take(ChatCleanup.MAX_SYSTEM_PROMPT_CHARS) },
+            label = { Text(stringResource(R.string.prompts_system_title)) },
+            supportingText = { Text(stringResource(R.string.char_count, text.length, ChatCleanup.MAX_SYSTEM_PROMPT_CHARS)) },
+            minLines = 8,
+            maxLines = 16,
+            shape = AmberShapes.Inner,
+            colors = fieldColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Hint(stringResource(R.string.prompts_system_note))
+        if (settings.systemPromptOverride != null) {
+            GhostButton(stringResource(R.string.prompts_system_reset), onClick = { text = builtIn })
+        }
+    }
+
+    // Saved a moment after typing stops, and when the page goes, as the addition is.
+    LaunchedEffect(text) {
+        delay(ADDITION_SAVE_MS)
+        persist()
+    }
+    val latestPersist by rememberUpdatedState(::persist)
+    DisposableEffect(Unit) {
+        onDispose { latestPersist() }
+    }
+}
+
 /** The assembled prompt, read-only: the fixed rules, the dictionary, the instructions, the style. */
 @Composable
 private fun CleanupPromptCard(settings: AmethystSettings) {
@@ -594,12 +661,13 @@ private fun CleanupPromptCard(settings: AmethystSettings) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // As sent for an app with the default style; the app's own style and
                 // instruction take their places in it, and the language is named when known.
-                val prompt = remember(settings.cleanupInstruction, settings.personalDictionary) {
+                val prompt = remember(settings.cleanupInstruction, settings.personalDictionary, settings.systemPromptOverride) {
                     ChatCleanup.systemPrompt(
                         WritingStyle.AS_SPOKEN,
                         null,
                         settings.cleanupInstruction,
                         dictionary = settings.personalDictionary,
+                        systemPromptOverride = settings.systemPromptOverride,
                     )
                 }
                 Text(

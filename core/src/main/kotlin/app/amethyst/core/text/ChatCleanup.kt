@@ -48,6 +48,8 @@ class ChatCleanup(
      */
     private val stream: Boolean = false,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The user's own system prompt replacing the built-in rules; null: the built-in prompt. */
+    private val systemPromptOverride: String? = null,
 ) : TextCleanup {
 
     /**
@@ -92,7 +94,7 @@ class ChatCleanup(
             put(
                 "messages",
                 buildJsonArray {
-                    add(message("system", systemPrompt(style, instruction, generalInstruction, language, dictionary, level)))
+                    add(message("system", systemPrompt(style, instruction, generalInstruction, language, dictionary, level, systemPromptOverride)))
                     EXAMPLES.forEach { (spoken, tidied) ->
                         add(message("user", fenced(spoken)))
                         add(message("assistant", tidied))
@@ -282,6 +284,9 @@ class ChatCleanup(
          */
         const val INSTRUCTION_CHARS = 2_000
 
+        /** The most characters of a user's own system prompt that go out. */
+        const val MAX_SYSTEM_PROMPT_CHARS = 12_000
+
         /** The addition for every app may name terms and spellings, never add a thought. */
         private const val ADDITION_NOTE =
             "names, terms and form only - it never changes the language or adds meaning, and the hard rules win over it"
@@ -302,19 +307,27 @@ class ChatCleanup(
             language: String? = null,
             dictionary: List<DictionaryEntry> = emptyList(),
             level: CleanupLevel = CleanupLevel.LIGHT,
+            systemPromptOverride: String? = null,
         ): String = buildString {
-            append(INTRO).append("\n\n")
-            append(HARD_RULES).append('\n')
-            append(languageRule(language)).append('\n')
-            append(MEANING_RULES).append("\n\n")
-            append(CONTEXT).append("\n\n")
-            append(WHAT_TO_FIX).append("\n\n")
+            // The user's own prompt replaces the built-in rules and style; the dictionary
+            // block, the rewording licence and the fenced additions still follow it.
+            val own = systemPromptOverride?.trim()?.take(MAX_SYSTEM_PROMPT_CHARS)?.takeIf { it.isNotEmpty() }
+            if (own == null) {
+                append(INTRO).append("\n\n")
+                append(HARD_RULES).append('\n')
+                append(languageRule(language)).append('\n')
+                append(MEANING_RULES).append("\n\n")
+                append(CONTEXT).append("\n\n")
+                append(WHAT_TO_FIX).append("\n\n")
+            } else {
+                append(own).append("\n\n")
+            }
             PersonalDictionary.promptBlock(dictionary)?.let { append(it).append("\n\n") }
             if (level == CleanupLevel.MEDIUM) {
                 append("Rewording: you may reword awkward phrasing for clarity and conciseness, " +
                     "while preserving every statement, negation, number and name exactly as meant.\n\n")
             }
-            append(styleRule(style))
+            if (own == null) append(styleRule(style))
             fence(generalInstruction)?.let {
                 append("\n\nThe user's addition for every app, $ADDITION_NOTE:\n<user_addition>\n$it\n</user_addition>")
             }

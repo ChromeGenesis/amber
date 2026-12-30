@@ -177,4 +177,7 @@
     <string name="dictionary_manage">Manage words</string>
     <string name="snippets_search">Search snippets</string>
     <string name="snippets_no_match">No snippet matches the search.</string>
+    <string name="prompts_system_title">System prompt</string>
+    <string name="prompts_system_note">Your text replaces the built-in rules. Your dictionary, your addition, and an app\'s own instruction still follow it.</string>
+    <string name="prompts_system_reset">Reset to the built-in prompt</string>
 </resources>
