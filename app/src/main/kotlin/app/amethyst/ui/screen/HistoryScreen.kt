@@ -2,12 +2,17 @@ package app.amethyst.ui.screen
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.media.MediaPlayer
 import android.os.PersistableBundle
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,12 +42,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.amethyst.Graph
 import app.amethyst.R
 import app.amethyst.core.audio.PcmAudio
 import app.amethyst.core.audio.WaveformPeaks
+import app.amethyst.core.settings.AmethystSettings
+import app.amethyst.core.settings.WritingStyle
+import app.amethyst.core.text.ChatCleanup
+import app.amethyst.core.text.ReviewReport
 import app.amethyst.data.DictationEntry
 import app.amethyst.data.DictationStore
 import app.amethyst.data.EntryStatus
@@ -74,6 +85,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     val entries by graph.dictationStore.entries.collectAsStateWithLifecycle()
+    val settings by graph.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var playingId by remember { mutableStateOf<String?>(null) }
@@ -87,6 +99,7 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     var removeAudioId by remember { mutableStateOf<String?>(null) }
+    var showExport by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var shownRaw by remember { mutableStateOf<Set<String>>(emptySet()) }
     val waveforms = remember { mutableStateMapOf<String, List<Float>>() }
@@ -224,6 +237,9 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                             Icon(AmberIcons.Close, contentDescription = stringResource(R.string.cancel), tint = AmberPalette.Muted)
                         }
                     } else {
+                        IconButton(onClick = { showExport = true }) {
+                            Icon(AmberIcons.Download, contentDescription = stringResource(R.string.history_export), tint = AmberPalette.Primary)
+                        }
                         IconButton(onClick = { startSelecting() }) {
                             Icon(AmberIcons.Checklist, contentDescription = stringResource(R.string.history_select), tint = AmberPalette.Primary)
                         }
@@ -463,6 +479,58 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
         }
     }
 
+    if (showExport) {
+        val report = remember(settings, entries) { buildReviewReport(settings, entries) }
+        AlertDialog(
+            onDismissRequest = { showExport = false },
+            containerColor = AmberPalette.Surface,
+            shape = AmberShapes.Card,
+            title = { Text(stringResource(R.string.history_export_title), color = AmberPalette.Text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Hint(stringResource(R.string.history_export_note))
+                    Text(
+                        report,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp),
+                        color = AmberPalette.Text,
+                        modifier = Modifier
+                            .heightIn(max = 380.dp)
+                            .verticalScroll(rememberScrollState())
+                            .fillMaxWidth()
+                            .clip(AmberShapes.Inner)
+                            .background(AmberPalette.Elevated)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    if (clipboard != null) {
+                        val clip = ClipData.newPlainText("Amber", report)
+                        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        clipboard.setPrimaryClip(clip)
+                        Toast.makeText(context, R.string.history_export_copied, Toast.LENGTH_SHORT).show()
+                    }
+                    showExport = false
+                }) { Text(stringResource(R.string.history_export_copy), color = AmberPalette.Primary) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, report)
+                        }
+                        context.startActivity(Intent.createChooser(send, context.getString(R.string.history_export_title)))
+                        showExport = false
+                    }) { Text(stringResource(R.string.history_export_share), color = AmberPalette.Primary) }
+                    TextButton(onClick = { showExport = false }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
+                }
+            },
+        )
+    }
+
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -569,3 +637,37 @@ private fun formatDate(millis: Long): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
         .withLocale(Locale.getDefault())
         .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
+/**
+ * The review report (see [ReviewReport] for its wording): the prompt as sent, then every
+ * finished dictation as a raw/cleaned pair, oldest first. One paste into a strong model.
+ */
+private fun buildReviewReport(settings: AmethystSettings, entries: List<DictationEntry>): String {
+    val prompt = ChatCleanup.systemPrompt(
+        WritingStyle.AS_SPOKEN,
+        null,
+        settings.cleanupInstruction,
+        dictionary = settings.personalDictionary,
+    )
+    val engines = settings.engines.associateBy { it.id }
+    val finished = entries.filter { it.finished }
+    val waiting = entries.size - finished.size
+    return buildString {
+        append(ReviewReport.header(prompt, finished.size))
+        finished.asReversed().forEachIndexed { at, entry ->
+            append(
+                ReviewReport.block(
+                    n = at + 1,
+                    whenText = formatDate(entry.createdAt),
+                    engine = entry.engineId?.let { engines[it]?.displayName ?: it },
+                    model = entry.modelId?.takeIf { it.isNotBlank() },
+                    status = entry.status.name,
+                    raw = entry.rawText,
+                    cleaned = entry.text,
+                    error = entry.error,
+                ),
+            )
+        }
+        if (waiting > 0) append(ReviewReport.waitingLine(waiting))
+    }
+}

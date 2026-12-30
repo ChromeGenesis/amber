@@ -77,4 +77,10 @@
     <string name="history_status_saved">saved</string>
     <string name="history_status_inserted">inserted</string>
     <string name="history_status_copied">copied</string>
+    <string name="history_export">Export for review</string>
+    <string name="history_export_title">Review report</string>
+    <string name="history_export_copy">Copy report</string>
+    <string name="history_export_share">Share</string>
+    <string name="history_export_copied">Report copied</string>
+    <string name="history_export_note">The report holds your dictated texts and the cleanup prompt. Copy or share it only where you want those texts to go.</string>
 </resources>

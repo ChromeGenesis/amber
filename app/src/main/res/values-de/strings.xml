@@ -75,4 +75,10 @@
     <string name="history_status_saved">gespeichert</string>
     <string name="history_status_inserted">eingefügt</string>
     <string name="history_status_copied">kopiert</string>
+    <string name="history_export">Zur Prüfung exportieren</string>
+    <string name="history_export_title">Prüfbericht</string>
+    <string name="history_export_copy">Bericht kopieren</string>
+    <string name="history_export_share">Teilen</string>
+    <string name="history_export_copied">Bericht kopiert</string>
+    <string name="history_export_note">Der Bericht enthält deine diktierten Texte und den Bereinigungsprompt. Kopiere oder teile ihn nur dorthin, wo diese Texte landen dürfen.</string>
 </resources>
