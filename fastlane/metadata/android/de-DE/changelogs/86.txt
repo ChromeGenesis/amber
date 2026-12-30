@@ -1,0 +1,1 @@
+- Bearbeitbarer Systemprompt: Die Prompt-Seite lässt jetzt den Bereinigungsprompt selbst ändern. Füge den verbesserten Prompt ein, den dein starkes Modell aus dem Prüfexport vorgeschlagen hat. Leeren oder Zurücksetzen stellt den eingebauten Prompt wieder her.

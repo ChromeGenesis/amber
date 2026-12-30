@@ -1,0 +1,1 @@
+- Editable system prompt: the Prompts page now lets you change the cleanup prompt itself. Paste in the improved prompt your strong model proposed from the History review export. Clearing it or resetting brings back the built-in prompt.
