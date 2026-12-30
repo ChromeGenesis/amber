@@ -1,0 +1,1 @@
+- Prüfexport im Verlauf: ein Bericht mit dem Bereinigungsprompt und jedem Diktat als Rohtext/bereinigtes Paar. In ein starkes Modell einfügen, um wiederkehrende Fehler zu finden und den Prompt zu verbessern. Kopieren oder teilen über den Verlaufskopf.

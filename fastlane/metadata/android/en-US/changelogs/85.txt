@@ -1,0 +1,1 @@
+- Review export in History: one report with the cleanup system prompt and every dictation as raw/cleaned pair. Paste it into a strong model to find the recurring mistakes and improve the prompt. Copy or share from the History header.
