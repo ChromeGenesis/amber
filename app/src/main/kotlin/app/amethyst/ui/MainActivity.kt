@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
         refreshSetup()
         // Recreated (a rotation): the page asked for was opened then.
         if (savedInstanceState == null) takeAppPage(intent)
+        takeSharedAudio(intent)
 
         setContent {
             // Null until the settings are read: as the phone is set, which on Android 12 and
@@ -220,6 +221,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         takeAppPage(intent)
+        takeSharedAudio(intent)
     }
 
     override fun onResume() {
@@ -315,6 +317,16 @@ class MainActivity : ComponentActivity() {
     }
 
     /** An app's page asked for in [intent] (the quick menu's "App page"), if it names an app there is. */
+    /** Audio shared into Amber: stored as a dictation and transcribed like one. */
+    private fun takeSharedAudio(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        if (!intent.type.orEmpty().startsWith("audio/")) return
+        @Suppress("DEPRECATION")
+        val uri = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM) ?: return
+        val graph = AmethystApp.graph(this)
+        graph.appScope.launch { app.amethyst.dictation.AudioImporter.import(graph, this@MainActivity, uri) }
+    }
+
     private fun takeAppPage(intent: Intent?) {
         val asked = runCatching { intent?.getStringExtra(EXTRA_APP_PAGE) }.getOrNull() ?: return
         Launcher.installed(this, asked)?.let { appPageRequest.value = it }

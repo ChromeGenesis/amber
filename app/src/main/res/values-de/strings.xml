@@ -81,4 +81,5 @@
     <string name="history_export_share">Teilen</string>
     <string name="history_export_copied">Bericht kopiert</string>
     <string name="history_export_note">Der Bericht enthält deine diktierten Texte und den Bereinigungsprompt. Kopiere oder teile ihn nur dorthin, wo diese Texte landen dürfen.</string>
+    <string name="history_import">Audio importieren</string>
 </resources>

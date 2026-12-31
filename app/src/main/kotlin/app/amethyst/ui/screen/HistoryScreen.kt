@@ -8,6 +8,8 @@ import android.os.PersistableBundle
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -57,6 +59,7 @@ import app.amethyst.core.text.ReviewReport
 import app.amethyst.data.DictationEntry
 import app.amethyst.data.DictationStore
 import app.amethyst.data.EntryStatus
+import app.amethyst.dictation.AudioImporter
 import app.amethyst.ui.AmberIcons
 import app.amethyst.ui.Hint
 import app.amethyst.ui.SectionCard
@@ -100,6 +103,9 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     var removeAudioId by remember { mutableStateOf<String?>(null) }
     var showExport by remember { mutableStateOf(false) }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch { AudioImporter.import(graph, context, uri) }
+    }
     var query by remember { mutableStateOf("") }
     var shownRaw by remember { mutableStateOf<Set<String>>(emptySet()) }
     val waveforms = remember { mutableStateMapOf<String, List<Float>>() }
@@ -255,6 +261,11 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                 Text(stringResource(R.string.history_storage, storage), color = AmberPalette.Muted, style = MaterialTheme.typography.bodySmall)
                 if (pending > 0) {
                     Text(stringResource(R.string.history_pending, pending), color = AmberPalette.Primary, style = MaterialTheme.typography.bodySmall)
+                }
+                if (!selecting) {
+                    TextButton(onClick = { importPicker.launch("audio/*") }) {
+                        Text(stringResource(R.string.history_import), color = AmberPalette.Primary)
+                    }
                 }
                 if (selecting) {
                     Text(
