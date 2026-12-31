@@ -1,0 +1,1 @@
+- Audio importieren: Teile eine Sprachnachricht oder Aufnahme mit Amber oder wähle eine Datei im Verlauf (Audio importieren). Sie wird wie ein Diktat transkribiert und landet mit ihrem Text im Verlauf, bereit zum Kopieren oder Einfügen. Lange Dateien werden in Stücken transkribiert statt abgeschnitten.

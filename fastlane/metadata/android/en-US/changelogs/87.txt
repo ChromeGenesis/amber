@@ -1,0 +1,1 @@
+- Import audio: share a voice message or recording into Amber, or pick a file in History (Import audio). It is transcribed like a dictation and lands in History with its text, ready to copy or insert. Long files are transcribed in pieces instead of being cut off.
