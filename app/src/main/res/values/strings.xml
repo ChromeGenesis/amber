@@ -84,4 +84,5 @@
     <string name="history_export_copied">Report copied</string>
     <string name="history_export_note">The report holds your dictated texts and the cleanup prompt. Copy or share it only where you want those texts to go.</string>
     <string name="history_import">Import audio</string>
+    <string name="home_import_summary">Transcribe a recording from a file</string>
 </resources>

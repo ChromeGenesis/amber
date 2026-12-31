@@ -667,6 +667,9 @@ private fun AmethystScreens(
                         onOpenStats = { open(Screen.Page(SettingsPage.STATS)) },
                         onOpenHistory = { open(Screen.Page(SettingsPage.HISTORY)) },
                         onOpenPrompts = { open(Screen.Page(SettingsPage.PROMPTS)) },
+                        onImportAudio = { uri ->
+                            graph.appScope.launch { app.amethyst.dictation.AudioImporter.import(graph, testContext, uri) }
+                        },
                         onOpenActiveEngine = { open(Screen.EngineDetail(settings.activeEngineId)) },
                         onInstallLanguage = { onInstallLanguage(settings.activeEngine?.let(LanguageList::forDictation)) },
                         onUseLocalWhisper = {

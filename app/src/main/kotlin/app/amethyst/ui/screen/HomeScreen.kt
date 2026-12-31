@@ -1,5 +1,8 @@
 package app.amethyst.ui.screen
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -92,6 +95,7 @@ fun HomeScreen(
     onOpenStats: () -> Unit,
     onOpenHistory: () -> Unit = {},
     onOpenPrompts: () -> Unit = {},
+    onImportAudio: (Uri) -> Unit = {},
     onOpenActiveEngine: () -> Unit,
     onInstallLanguage: () -> Unit,
     onUseLocalWhisper: () -> Unit,
@@ -104,6 +108,9 @@ fun HomeScreen(
     pending: PendingModel? = null,
 ) {
     val testField = remember { FocusRequester() }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onImportAudio(uri)
+    }
 
     Column(
         modifier = modifier
@@ -148,6 +155,12 @@ fun HomeScreen(
                 onClick = onOpenHistory,
             )
             RowDivider()
+            NavRow(
+                stringResource(R.string.history_import),
+                stringResource(R.string.home_import_summary),
+                icon = AmberIcons.Download,
+                onClick = { importPicker.launch("audio/*") },
+            )
             RowDivider()
             NavRow(
                 stringResource(R.string.home_prompts_title),
