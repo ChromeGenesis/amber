@@ -1,0 +1,1 @@
+- Import audio now also from Home: the row under the flame opens the file picker. The transcript lands in History as usual.

@@ -1,0 +1,1 @@
+- Audio importieren jetzt auch vom Startbildschirm: Die Zeile unter der Flamme öffnet die Dateiauswahl. Das Transkript landet wie gewohnt im Verlauf.
