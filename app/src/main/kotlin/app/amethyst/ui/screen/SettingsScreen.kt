@@ -1,5 +1,6 @@
 package app.amethyst.ui.screen
 
+import android.content.res.Resources
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -95,6 +97,60 @@ import kotlin.math.roundToInt
 /** Where a settings row leads. */
 enum class SettingsPage { RECOGNITION, CLEANUP, FALLBACK, RECORDING, INSERTING, APP_STYLES, BUBBLE, QUICK_MENU, COMMANDS, HISTORY, STATS, RELIABILITY, DIAGNOSTICS, UPDATES, LICENSES, SNIPPETS, PROMPTS, DICTIONARY }
 
+private val WHITESPACE = Regex("\\s+")
+
+/** Rows that have a page of their own, the only ones search can lead to. */
+private val SEARCHABLE_SETTINGS_ITEMS: List<SettingsItem> =
+    SettingsItem.entries.filter { it.group != null && SettingsLayout.shows(it, advanced = true) }
+
+/**
+ * What a row is findable by: its title in the phone's language, plus the keywords its own
+ * string resource lists ("prompt", "dictionary", "dark", ...), lowercased once per language.
+ */
+private fun settingsSearchText(resources: Resources, item: SettingsItem): String {
+    val title = when (item) {
+        SettingsItem.RECOGNITION -> R.string.settings_recognition
+        SettingsItem.CLEANUP -> R.string.settings_cleanup
+        SettingsItem.BUBBLE -> R.string.settings_bubble
+        SettingsItem.VOICE_COMMANDS -> R.string.settings_voice_commands
+        SettingsItem.APP_STYLES -> R.string.settings_app_styles
+        SettingsItem.FALLBACK -> R.string.settings_fallback
+        SettingsItem.RECORDING -> R.string.settings_recording
+        SettingsItem.INSERTING -> R.string.settings_inserting
+        SettingsItem.RELIABILITY -> R.string.settings_reliability
+        SettingsItem.APPEARANCE -> R.string.settings_appearance
+        SettingsItem.HISTORY -> R.string.settings_history
+        SettingsItem.SNIPPETS -> R.string.settings_snippets
+        SettingsItem.STATISTICS -> R.string.settings_statistics
+        SettingsItem.DIAGNOSTICS -> R.string.settings_diagnostics
+        SettingsItem.UPDATES -> R.string.settings_updates
+        SettingsItem.LICENSES -> R.string.settings_licenses
+        SettingsItem.INTRODUCTION -> R.string.settings_introduction
+        SettingsItem.CLEANUP_INSTRUCTION, SettingsItem.APP_RECOGNITION, SettingsItem.QUICK_MENU -> return ""
+    }
+    val keywords = when (item) {
+        SettingsItem.RECOGNITION -> R.string.settings_kw_recognition
+        SettingsItem.CLEANUP -> R.string.settings_kw_cleanup
+        SettingsItem.BUBBLE -> R.string.settings_kw_bubble
+        SettingsItem.VOICE_COMMANDS -> R.string.settings_kw_voice_commands
+        SettingsItem.APP_STYLES -> R.string.settings_kw_app_styles
+        SettingsItem.FALLBACK -> R.string.settings_kw_fallback
+        SettingsItem.RECORDING -> R.string.settings_kw_recording
+        SettingsItem.INSERTING -> R.string.settings_kw_inserting
+        SettingsItem.RELIABILITY -> R.string.settings_kw_reliability
+        SettingsItem.APPEARANCE -> R.string.settings_kw_appearance
+        SettingsItem.HISTORY -> R.string.settings_kw_history
+        SettingsItem.SNIPPETS -> R.string.settings_kw_snippets
+        SettingsItem.STATISTICS -> R.string.settings_kw_statistics
+        SettingsItem.DIAGNOSTICS -> R.string.settings_kw_diagnostics
+        SettingsItem.UPDATES -> R.string.settings_kw_updates
+        SettingsItem.LICENSES -> R.string.settings_kw_licenses
+        SettingsItem.INTRODUCTION -> R.string.settings_kw_introduction
+        SettingsItem.CLEANUP_INSTRUCTION, SettingsItem.APP_RECOGNITION, SettingsItem.QUICK_MENU -> return ""
+    }
+    return (resources.getString(title) + " " + resources.getString(keywords)).lowercase()
+}
+
 /**
  * Amber's settings in groups: the most used, the per-app styles, the advanced ones and Amber
  * itself. Which rows show is [SettingsLayout]'s table: a new install sees the simple ones, the
@@ -125,6 +181,11 @@ fun SettingsScreen(
     val updateAvailable = releaseChannel?.let { UpdatePolicy.available(it, settings.updates, version) } != null
     var choosingTheme by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val searchTexts = remember(configuration, context) {
+        SEARCHABLE_SETTINGS_ITEMS.associateWith { item -> settingsSearchText(context.resources, item) }
+    }
 
     @Composable
     fun ItemRow(item: SettingsItem) = when (item) {
@@ -179,54 +240,6 @@ fun SettingsScreen(
         SettingsItem.CLEANUP_INSTRUCTION, SettingsItem.APP_RECOGNITION, SettingsItem.QUICK_MENU -> Unit
     }
 
-    // What a row is findable by: its title in the phone's language, plus the keywords
-    // its own string resource lists ("prompt", "dictionary", "dark", ...). Matching
-    // ignores the simple/advanced split: searching is how buried rows are found.
-    @Composable
-    fun searchText(item: SettingsItem): String {
-        val title = when (item) {
-            SettingsItem.RECOGNITION -> stringResource(R.string.settings_recognition)
-            SettingsItem.CLEANUP -> stringResource(R.string.settings_cleanup)
-            SettingsItem.BUBBLE -> stringResource(R.string.settings_bubble)
-            SettingsItem.VOICE_COMMANDS -> stringResource(R.string.settings_voice_commands)
-            SettingsItem.APP_STYLES -> stringResource(R.string.settings_app_styles)
-            SettingsItem.FALLBACK -> stringResource(R.string.settings_fallback)
-            SettingsItem.RECORDING -> stringResource(R.string.settings_recording)
-            SettingsItem.INSERTING -> stringResource(R.string.settings_inserting)
-            SettingsItem.RELIABILITY -> stringResource(R.string.settings_reliability)
-            SettingsItem.APPEARANCE -> stringResource(R.string.settings_appearance)
-            SettingsItem.HISTORY -> stringResource(R.string.settings_history)
-            SettingsItem.SNIPPETS -> stringResource(R.string.settings_snippets)
-            SettingsItem.STATISTICS -> stringResource(R.string.settings_statistics)
-            SettingsItem.DIAGNOSTICS -> stringResource(R.string.settings_diagnostics)
-            SettingsItem.UPDATES -> stringResource(R.string.settings_updates)
-            SettingsItem.LICENSES -> stringResource(R.string.settings_licenses)
-            SettingsItem.INTRODUCTION -> stringResource(R.string.settings_introduction)
-            SettingsItem.CLEANUP_INSTRUCTION, SettingsItem.APP_RECOGNITION, SettingsItem.QUICK_MENU -> ""
-        }
-        val keywords = when (item) {
-            SettingsItem.RECOGNITION -> stringResource(R.string.settings_kw_recognition)
-            SettingsItem.CLEANUP -> stringResource(R.string.settings_kw_cleanup)
-            SettingsItem.BUBBLE -> stringResource(R.string.settings_kw_bubble)
-            SettingsItem.VOICE_COMMANDS -> stringResource(R.string.settings_kw_voice_commands)
-            SettingsItem.APP_STYLES -> stringResource(R.string.settings_kw_app_styles)
-            SettingsItem.FALLBACK -> stringResource(R.string.settings_kw_fallback)
-            SettingsItem.RECORDING -> stringResource(R.string.settings_kw_recording)
-            SettingsItem.INSERTING -> stringResource(R.string.settings_kw_inserting)
-            SettingsItem.RELIABILITY -> stringResource(R.string.settings_kw_reliability)
-            SettingsItem.APPEARANCE -> stringResource(R.string.settings_kw_appearance)
-            SettingsItem.HISTORY -> stringResource(R.string.settings_kw_history)
-            SettingsItem.SNIPPETS -> stringResource(R.string.settings_kw_snippets)
-            SettingsItem.STATISTICS -> stringResource(R.string.settings_kw_statistics)
-            SettingsItem.DIAGNOSTICS -> stringResource(R.string.settings_kw_diagnostics)
-            SettingsItem.UPDATES -> stringResource(R.string.settings_kw_updates)
-            SettingsItem.LICENSES -> stringResource(R.string.settings_kw_licenses)
-            SettingsItem.INTRODUCTION -> stringResource(R.string.settings_kw_introduction)
-            SettingsItem.CLEANUP_INSTRUCTION, SettingsItem.APP_RECOGNITION, SettingsItem.QUICK_MENU -> ""
-        }
-        return "$title $keywords"
-    }
-
     SubPage(modifier) {
         OutlinedTextField(
             value = query,
@@ -239,11 +252,14 @@ fun SettingsScreen(
         )
         val searching = query.isNotBlank()
         if (searching) {
-            val needle = query.trim().lowercase()
-            val matches = SettingsItem.entries.filter { item ->
-                item.group != null &&
-                    SettingsLayout.shows(item, advanced = true) &&
-                    needle.split(Regex("\\s+")).all { word -> searchText(item).lowercase().contains(word) }
+            val words = remember(query) {
+                query.trim().lowercase().split(WHITESPACE).filter { it.isNotEmpty() }
+            }
+            val matches = remember(words, searchTexts) {
+                SEARCHABLE_SETTINGS_ITEMS.filter { item ->
+                    val text = searchTexts[item].orEmpty()
+                    words.all { it in text }
+                }
             }
             SettingsGroup(label = stringResource(R.string.settings_search_results)) {
                 if (matches.isEmpty()) {
@@ -374,9 +390,9 @@ fun RecognitionScreen(
             )
         }
     }
+    val groups = remember(settings.engines) { settings.engines.groupBy { it.trustLevelForDisplay() } }
 
     SubPage(modifier) {
-        val groups = settings.engines.groupBy { it.trustLevelForDisplay() }
         listOf(
             TrustLevel.ON_DEVICE to stringResource(R.string.recognition_group_phone),
             TrustLevel.ENCLAVE_VERIFIED to stringResource(R.string.recognition_group_enclave),

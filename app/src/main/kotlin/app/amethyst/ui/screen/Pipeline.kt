@@ -208,23 +208,28 @@ fun DictionaryScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val entries = settings.personalDictionary
-    val needle = query.trim().lowercase()
+    val needle = query.trim()
     // Alphabetical, as a dictionary is: a word is found by its first letter, not by the day
     // it was learned. Rows keep their real index for the dialog.
-    val sections = entries.withIndex()
-        .filter { (_, entry) ->
-            needle.isEmpty() || needle in entry.term.lowercase() ||
-                entry.heard.any { needle in it.lowercase() }
+    val sections = remember(entries, needle) {
+        entries.withIndex()
+            .filter { (_, entry) ->
+                needle.isEmpty() || entry.term.contains(needle, ignoreCase = true) ||
+                    entry.heard.any { it.contains(needle, ignoreCase = true) }
+            }
+            .sortedBy { it.value.term.lowercase() }
+            .groupBy { sectionLetter(it.value.term) }
+            .entries
+            .sortedWith(compareBy({ if (it.key == "#") 1 else 0 }, { it.key }))
+    }
+    val sectionStarts = remember(sections) {
+        val starts = mutableMapOf<String, Int>()
+        var flatAt = 0
+        for ((letter, rows) in sections) {
+            starts[letter] = flatAt
+            flatAt += 1 + rows.size
         }
-        .sortedBy { it.value.term.lowercase() }
-        .groupBy { sectionLetter(it.value.term) }
-        .entries
-        .sortedWith(compareBy({ if (it.key == "#") 1 else 0 }, { it.key }))
-    val sectionStarts = mutableMapOf<String, Int>()
-    var flatAt = 0
-    for ((letter, rows) in sections) {
-        sectionStarts[letter] = flatAt
-        flatAt += 1 + rows.size
+        starts
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()

@@ -928,8 +928,10 @@ private fun Models(
                 // server list (OpenCode sends over a hundred) stays one scroll away.
                 val all = remember(source.ids) { source.ids.sorted() }
                 val q = query.trim()
-                val shown = if (q.isEmpty()) all else all.filter { id ->
-                    id.contains(q, ignoreCase = true) || source.details[id]?.name?.contains(q, ignoreCase = true) == true
+                val shown = remember(all, source.details, q) {
+                    if (q.isEmpty()) all else all.filter { id ->
+                        id.contains(q, ignoreCase = true) || source.details[id]?.name?.contains(q, ignoreCase = true) == true
+                    }
                 }
                 if (all.size > 24) {
                     OutlinedTextField(

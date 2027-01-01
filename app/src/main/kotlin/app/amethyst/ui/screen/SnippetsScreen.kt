@@ -54,12 +54,18 @@ fun SnippetsScreen(
     var editing by remember { mutableStateOf<Int?>(null) }
     var query by remember { mutableStateOf("") }
     val snippets = settings.snippets
-    val needle = query.trim().lowercase()
+    val needle = query.trim()
     // Alphabetical by trigger, like the dictionary: found by its first letters, not by
     // the day it was added. Rows keep their real index for the dialog.
-    val displayed = snippets.withIndex()
-        .filter { needle.isEmpty() || needle in it.value.trigger.lowercase() || needle in it.value.text.lowercase() }
-        .sortedBy { it.value.trigger.lowercase() }
+    val displayed = remember(snippets, needle) {
+        snippets.withIndex()
+            .filter { (_, snippet) ->
+                needle.isEmpty() ||
+                    snippet.trigger.contains(needle, ignoreCase = true) ||
+                    snippet.text.contains(needle, ignoreCase = true)
+            }
+            .sortedBy { it.value.trigger.lowercase() }
+    }
 
     Column(modifier.fillMaxSize().padding(horizontal = PageGutter)) {
         Row(

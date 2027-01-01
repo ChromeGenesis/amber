@@ -88,6 +88,7 @@ import app.amethyst.ui.PrimaryButton
 import app.amethyst.ui.ProgressLine
 import app.amethyst.ui.RadioRow
 import app.amethyst.ui.SectionCard
+import app.amethyst.ui.TimeFormats
 import app.amethyst.ui.TrustBadge
 import app.amethyst.ui.catalog
 import app.amethyst.ui.engineName
@@ -95,9 +96,6 @@ import app.amethyst.ui.theme.AmberPalette
 import app.amethyst.ui.theme.AmberShapes
 import app.amethyst.ui.theme.placeExplanation
 import app.amethyst.ui.words
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 @Composable
@@ -768,7 +766,6 @@ private fun EnclaveSection(
 
 @Composable
 private fun ProofDetails(proof: EnclaveProof) {
-    val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault()) // English: a format
     // Selectable, so a fingerprint can be copied and compared with Tinfoil's own tools.
     SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -783,8 +780,8 @@ private fun ProofDetails(proof: EnclaveProof) {
             }
             ProofRow(stringResource(R.string.proof_tls), proof.tlsKeySha256Hex, mono = true)
             proof.hpkePublicKey?.let { ProofRow(stringResource(R.string.proof_hpke), it, mono = true) }
-            ProofRow(stringResource(R.string.proof_verified_at), time.format(Instant.ofEpochMilli(proof.verifiedAtMillis)))
-            ProofRow(stringResource(R.string.proof_valid_until), time.format(Instant.ofEpochMilli(proof.freshUntilMillis)))
+            ProofRow(stringResource(R.string.proof_verified_at), TimeFormats.timestamp(proof.verifiedAtMillis))
+            ProofRow(stringResource(R.string.proof_valid_until), TimeFormats.timestamp(proof.freshUntilMillis))
         }
     }
 }

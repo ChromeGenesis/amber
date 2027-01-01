@@ -44,6 +44,7 @@ import app.amethyst.core.engine.ModelDownload
 import app.amethyst.core.engine.SttFailure
 import app.amethyst.core.onboarding.AmberVariant
 import app.amethyst.core.onboarding.OtherAmbers
+import app.amethyst.core.privacy.TrustLevel
 import app.amethyst.core.settings.AmethystSettings
 import app.amethyst.core.settings.AppCleanupMode
 import app.amethyst.core.settings.AppEngineMode
@@ -240,6 +241,14 @@ private fun OrbArea(
     }
 }
 
+/** Per-app routes that differ from the main rows, worked out once per settings change. */
+private data class OwnRouting(
+    val ownModels: List<AppProfile>,
+    val ownWeakest: TrustLevel?,
+    val ownEngines: List<AppProfile>,
+    val ownEngineWeakest: TrustLevel?,
+)
+
 /**
  * Which engine dictates and where the voice goes, and below it who tidies the text when anyone
  * does - it may go further than the recording. Each row leads to its own choice.
@@ -249,13 +258,28 @@ private fun EngineGroup(settings: AmethystSettings, onOpenRecognition: () -> Uni
     val active = settings.activeEngine
     val cleanup = settings.cleanupSummary()
     val cleanupEngine = settings.cleanupEngine()
-    // Apps with a cleanup model of their own send text where the rows above may not say.
-    val ownModels = settings.profiles.filter { it.appCleanup.mode == AppCleanupMode.MODEL && settings.cleanupEngine(it.appCleanup.choice) != null }
-    val ownWeakest = ownModels.mapNotNull { settings.cleanupEngine(it.appCleanup.choice)?.trustLevelForDisplay() }.maxByOrNull { it.strictness }
-    // Apps with a speech recognition of their own send the voice where the first row may not say.
-    fun ownEngine(profile: AppProfile) = settings.engines.firstOrNull { it.id == profile.appEngine.engineId }
-    val ownEngines = settings.profiles.filter { it.appEngine.mode == AppEngineMode.ENGINE && ownEngine(it) != null }
-    val ownEngineWeakest = ownEngines.mapNotNull { ownEngine(it)?.trustLevelForDisplay() }.maxByOrNull { it.strictness }
+    val routing = remember(settings.profiles, settings.engines) {
+        // Apps with a cleanup model of their own send text where the rows above may not say.
+        val ownModels = settings.profiles.filter {
+            it.appCleanup.mode == AppCleanupMode.MODEL && settings.cleanupEngine(it.appCleanup.choice) != null
+        }
+        val ownWeakest = ownModels
+            .mapNotNull { settings.cleanupEngine(it.appCleanup.choice)?.trustLevelForDisplay() }
+            .maxByOrNull { it.strictness }
+        // Apps with a speech recognition of their own send the voice where the first row may not say.
+        fun ownEngine(profile: AppProfile) = settings.engines.firstOrNull { it.id == profile.appEngine.engineId }
+        val ownEngines = settings.profiles.filter {
+            it.appEngine.mode == AppEngineMode.ENGINE && ownEngine(it) != null
+        }
+        val ownEngineWeakest = ownEngines
+            .mapNotNull { ownEngine(it)?.trustLevelForDisplay() }
+            .maxByOrNull { it.strictness }
+        OwnRouting(ownModels, ownWeakest, ownEngines, ownEngineWeakest)
+    }
+    val ownModels = routing.ownModels
+    val ownWeakest = routing.ownWeakest
+    val ownEngines = routing.ownEngines
+    val ownEngineWeakest = routing.ownEngineWeakest
     SettingsGroup(label = null) {
         NavRow(
             title = active?.let { engineName(it) } ?: stringResource(R.string.home_no_engine),

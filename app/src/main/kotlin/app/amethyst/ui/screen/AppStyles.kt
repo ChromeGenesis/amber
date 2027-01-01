@@ -117,6 +117,7 @@ fun AppStylesScreen(
 ) {
     var picking by remember { mutableStateOf(false) }
     val ownModels = settings.profiles.any { it.appCleanup.mode == AppCleanupMode.MODEL }
+    val profiles = remember(settings.profiles) { settings.profiles.sortedBy { it.label.lowercase() } }
 
     SubPage(modifier) {
         val styled = settings.cleanup != null || ownModels
@@ -134,7 +135,7 @@ fun AppStylesScreen(
                 else -> stringResource(R.string.styles_more_none)
             },
         ) {
-            settings.profiles.sortedBy { it.label.lowercase() }.forEach { profile ->
+            profiles.forEach { profile ->
                 NavRow(
                     profile.label,
                     profile.summary(settings),
@@ -286,9 +287,11 @@ internal fun AppPickerDialog(
                 val grouped = remember(loaded, usage) {
                     AppChoice.group(loaded, { it.packageName }, { it.label }, usage)
                 }
+                val (frequent, rest) = remember(grouped, query) {
+                    grouped.frequent.filter { AppChoice.matches(query, it.label, it.packageName) } to
+                        grouped.rest.filter { AppChoice.matches(query, it.label, it.packageName) }
+                }
                 val searching = query.isNotBlank()
-                val frequent = grouped.frequent.filter { AppChoice.matches(query, it.label, it.packageName) }
-                val rest = grouped.rest.filter { AppChoice.matches(query, it.label, it.packageName) }
                 if (frequent.isEmpty() && rest.isEmpty()) {
                     Hint(if (searching) stringResource(R.string.apps_no_match, query.trim()) else stringResource(R.string.apps_all_added))
                     return@Column

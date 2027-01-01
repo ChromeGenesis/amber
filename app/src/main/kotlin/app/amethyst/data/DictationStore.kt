@@ -84,28 +84,39 @@ class DictationStore(
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
-        prettyPrint = true
+        // Compact: the index is rewritten on every change.
+        prettyPrint = false
     }
     private val mutex = Mutex()
-    private val loaded = kotlinx.coroutines.CompletableDeferred<Unit>()
+    private val backfillLock = Mutex()
+    private val loadComplete = kotlinx.coroutines.CompletableDeferred<Unit>()
     private val _entries = MutableStateFlow<List<DictationEntry>>(emptyList())
+    private val _loaded = MutableStateFlow(false)
+    private val _storageBytes = MutableStateFlow(0L)
 
     /** Newest first. */
     val entries: StateFlow<List<DictationEntry>> = _entries.asStateFlow()
+
+    /** True once the index has been read; before that, an empty list is not "no history". */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    /** Bytes of all saved recordings, cached off the main thread for the history header. */
+    val storageBytes: StateFlow<Long> = _storageBytes.asStateFlow()
 
     init {
         scope.launch(Dispatchers.IO) {
             try {
                 mutex.withLock { loadLocked() }
             } finally {
-                loaded.complete(Unit)
+                _loaded.value = true
+                loadComplete.complete(Unit)
             }
         }
     }
 
     /** Waits until the index is read; the worker can start before the app's first frame. */
     suspend fun awaitLoaded() {
-        loaded.await()
+        loadComplete.await()
     }
 
     /** Writes [audio] first, then returns the entry the queue and history share. */
@@ -192,6 +203,52 @@ class DictationStore(
         it.copy(peaks = peaks)
     }
 
+    /**
+     * Fills in waveforms for entries saved before [DictationEntry.peaks] existed. Reads each
+     * WAV in one streaming pass, off the main thread, and writes the index in small batches.
+     * Entries whose peaks are already stored are skipped, so a later History open resumes
+     * after however far an earlier one got.
+     */
+    suspend fun backfillPeaks() {
+        awaitLoaded()
+        if (!backfillLock.tryLock()) return
+        try {
+            withContext(Dispatchers.IO) {
+                val missing = _entries.value.filter { it.peaks.isEmpty() && it.audioFile.isNotBlank() }
+                if (missing.isEmpty()) return@withContext
+                val batch = LinkedHashMap<String, List<Float>>(PEAK_BATCH)
+                for (entry in missing) {
+                    val peaks = runCatching { WaveformPeaks.peaksFromWav(audioFile(entry)) }.getOrDefault(emptyList())
+                    if (peaks.isNotEmpty()) batch[entry.id] = peaks
+                    if (batch.size >= PEAK_BATCH) {
+                        savePeaksBatch(batch)
+                        batch.clear()
+                    }
+                }
+                if (batch.isNotEmpty()) savePeaksBatch(batch)
+            }
+        } finally {
+            backfillLock.unlock()
+        }
+    }
+
+    private suspend fun savePeaksBatch(peaks: Map<String, List<Float>>) {
+        if (peaks.isEmpty()) return
+        mutex.withLock {
+            var changed = false
+            val next = _entries.value.map { entry ->
+                val found = peaks[entry.id]
+                if (found != null && entry.peaks.isEmpty()) {
+                    changed = true
+                    entry.copy(peaks = found)
+                } else {
+                    entry
+                }
+            }
+            if (changed) writeLocked(pruneLocked(next))
+        }
+    }
+
     /** Puts a failed or done entry back in line for another attempt. */
     suspend fun retry(id: String) = update(id) {
         it.copy(status = EntryStatus.PENDING, error = null, startedAt = null, attempts = 0)
@@ -265,9 +322,6 @@ class DictationStore(
         }
     }
 
-    /** Bytes of all saved recordings, for the history header. */
-    fun storageBytes(): Long = _entries.value.sumOf { if (it.audioFile.isBlank()) 0L else audioFile(it).length() }
-
     private suspend fun update(id: String, transform: (DictationEntry) -> DictationEntry) {
         awaitLoaded()
         withContext(Dispatchers.IO) {
@@ -305,13 +359,20 @@ class DictationStore(
             ?.forEach { it.delete() }
         // Enforce the limits on opening too: age and count catch up even if no new dictation
         // has come in since the last start (the per-update prune only runs when one does).
-        _entries.value = pruneLocked(repaired).sortedByDescending { it.createdAt }
-        writeLocked(_entries.value)
+        val next = pruneLocked(repaired).sortedByDescending { it.createdAt }
+        _entries.value = next
+        _storageBytes.value = storedBytes(next)
+        if (next != saved) writeIndexLocked(next)
     }
 
     private fun writeLocked(list: List<DictationEntry>) {
         val sorted = list.sortedByDescending { it.createdAt }
         _entries.value = sorted
+        _storageBytes.value = storedBytes(sorted)
+        writeIndexLocked(sorted)
+    }
+
+    private fun writeIndexLocked(sorted: List<DictationEntry>) {
         val temp = File(dir, "index.json.tmp")
         runCatching {
             temp.writeText(json.encodeToString(sorted))
@@ -324,34 +385,38 @@ class DictationStore(
         }
     }
 
+    private fun storedBytes(list: List<DictationEntry>): Long =
+        list.sumOf { if (it.audioFile.isBlank()) 0L else File(dir, it.audioFile).length() }
+
     /**
      * Deletes only finished entries, oldest first, until the store is inside its limits. An
      * offline recording is never a casualty of someone else's history filling up.
      */
     private fun pruneLocked(list: List<DictationEntry>): List<DictationEntry> {
         val now = System.currentTimeMillis()
-        val keep = list.toMutableList()
-        var total = keep.sumOf { if (it.audioFile.isBlank()) 0L else File(dir, it.audioFile).length() }
-
-        fun oldestFinished(): DictationEntry? = keep
-            .filter { it.finished }
-            .minByOrNull { it.completedAt ?: it.createdAt }
-
-        while (true) {
-            val candidate = oldestFinished() ?: break
+        val sizes = HashMap<String, Long>(list.size)
+        var total = 0L
+        for (entry in list) {
+            val bytes = if (entry.audioFile.isBlank()) 0L else File(dir, entry.audioFile).length()
+            sizes[entry.id] = bytes
+            total += bytes
+        }
+        val removed = HashSet<String>()
+        val finished = list.filter { it.finished }.sortedBy { it.completedAt ?: it.createdAt }
+        for (candidate in finished) {
             val age = now - (candidate.completedAt ?: candidate.createdAt)
-            val overCount = keep.size > MAX_ENTRIES
+            val overCount = list.size - removed.size > MAX_ENTRIES
             val overBytes = total > MAX_BYTES
             val overAge = age > MAX_AGE_MS
             if (!overCount && !overBytes && !overAge) break
             if (candidate.audioFile.isNotBlank()) {
-                val bytes = File(dir, candidate.audioFile).length()
+                val bytes = sizes[candidate.id] ?: 0L
                 File(dir, candidate.audioFile).delete()
                 total -= bytes
             }
-            keep.remove(candidate)
+            removed += candidate.id
         }
-        return keep
+        return if (removed.isEmpty()) list else list.filterNot { it.id in removed }
     }
 
     companion object {
@@ -362,5 +427,8 @@ class DictationStore(
 
         /** A worker that died mid-upload is allowed to be reclaimed after this. */
         const val STALE_TRANSCRIBING_MS = 15L * 60 * 1000
+
+        /** Legacy waveform entries saved per index write during backfill. */
+        private const val PEAK_BATCH = 8
     }
 }

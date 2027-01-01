@@ -1,0 +1,3 @@
+- Die Chronik öffnet sofort und scrollt flüssig, auch bei langer Liste: Einträge werden erst beim Sichtbarwerden gezeichnet, Datum und Größe stehen sofort bereit, und alte Aufnahmen ergänzen ihre Wellenform im Hintergrund.
+- Einstellungssuche, Wörterbuch, Textbausteine, App-Auswahl, Statistik und Startseite reagieren schneller: wiederholte Arbeit wird zwischen Eingaben und Bildschirmaktualisierungen gespart.
+- Die Chronik-Datei wird kompakt geschrieben, und beim Speichern oder Aufräumen von Aufnahmen wird jede Datei nur einmal geprüft.

@@ -32,6 +32,7 @@ import app.amethyst.ui.LearnMore
 import app.amethyst.ui.MainSwitch
 import app.amethyst.ui.SectionCard
 import app.amethyst.ui.ShareBar
+import app.amethyst.ui.TimeFormats
 import app.amethyst.ui.theme.AmberPalette
 import app.amethyst.ui.theme.AmberShapes
 import app.amethyst.ui.theme.badgeColor
@@ -107,7 +108,8 @@ fun StatsScreen(
             }
 
             SectionCard(title = stringResource(R.string.stats_waiting), subtitle = stringResource(R.string.stats_waiting_subtitle)) {
-                stats.medianWaitMs.entries.sortedBy { it.value }.forEach { (engine, ms) ->
+                val waits = remember(stats.medianWaitMs) { stats.medianWaitMs.entries.sortedBy { it.value } }
+                waits.forEach { (engine, ms) ->
                     ValueRow(engineName(engine), formatSeconds(ms))
                 }
             }
@@ -119,10 +121,7 @@ fun StatsScreen(
                 ValueRow(stringResource(R.string.stats_words_all), formatCount(stats.totalWords))
                 ValueRow(stringResource(R.string.stats_dictations), formatCount(stats.totalDictations))
                 stats.firstDay?.let {
-                    ValueRow(
-                        stringResource(R.string.stats_since),
-                        java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(Locale.getDefault()).format(LocalDate.ofEpochDay(it)),
-                    )
+                    ValueRow(stringResource(R.string.stats_since), TimeFormats.date(it))
                 }
                 if (stats.costUsd > 0) ValueRow(stringResource(R.string.stats_costs), formatUsd(stats.costUsd))
             }
@@ -182,12 +181,20 @@ private fun WeekdayLabels(today: Long, days: Int) {
 /** What the phone saw and Groq reported, for the last five hours and today. */
 private const val FIVE_HOURS_MS = 5L * 60 * 60 * 1000
 
+private data class TelemetryWindow(val fiveHours: TelemetrySummary, val today: TelemetrySummary)
+
 @Composable
 private fun TelemetryCard(records: List<DictationStat>, today: Long) {
-    val now = System.currentTimeMillis()
-    val fiveHours = TelemetrySummary.of(records, now - FIVE_HOURS_MS, now)
-    val dayStart = LocalDate.ofEpochDay(today).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val todayUsage = TelemetrySummary.of(records, dayStart, now)
+    val usage = remember(records, today) {
+        val now = System.currentTimeMillis()
+        val dayStart = LocalDate.ofEpochDay(today).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        TelemetryWindow(
+            fiveHours = TelemetrySummary.of(records, now - FIVE_HOURS_MS, now),
+            today = TelemetrySummary.of(records, dayStart, now),
+        )
+    }
+    val fiveHours = usage.fiveHours
+    val todayUsage = usage.today
     SectionCard(
         title = stringResource(R.string.stats_usage),
         subtitle = stringResource(R.string.stats_usage_note),

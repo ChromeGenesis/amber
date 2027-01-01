@@ -11,14 +11,18 @@ import androidx.compose.foundation.background
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,8 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,30 +59,31 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.amethyst.Graph
 import app.amethyst.R
-import app.amethyst.core.audio.PcmAudio
-import app.amethyst.core.audio.WaveformPeaks
 import app.amethyst.core.settings.AmethystSettings
 import app.amethyst.core.settings.WritingStyle
 import app.amethyst.core.text.ChatCleanup
 import app.amethyst.core.text.ReviewReport
 import app.amethyst.data.DictationEntry
-import app.amethyst.data.DictationStore
 import app.amethyst.data.EntryStatus
 import app.amethyst.ui.AmberIcons
 import app.amethyst.ui.Hint
+import app.amethyst.ui.PageGutter
 import app.amethyst.ui.SectionCard
+import app.amethyst.ui.TimeFormats
 import app.amethyst.ui.Waveform
 import app.amethyst.ui.theme.AmberPalette
 import app.amethyst.ui.theme.AmberShapes
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+
+/** Playback state for the loaded recording, kept apart so only its card follows the clock. */
+private class HistoryPlayback {
+    var playingId by mutableStateOf<String?>(null)
+    var playing by mutableStateOf(false)
+    var player by mutableStateOf<MediaPlayer?>(null)
+    var progressMs by mutableStateOf(0)
+    var durationMs by mutableStateOf(0)
+}
 
 /**
  * The durable side of dictation: what was said, when, and the recording itself. Waiting
@@ -94,14 +97,11 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     val entries by graph.dictationStore.entries.collectAsStateWithLifecycle()
-    val settings by graph.settings.collectAsStateWithLifecycle()
+    val loaded by graph.dictationStore.loaded.collectAsStateWithLifecycle()
+    val storageBytes by graph.dictationStore.storageBytes.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var playingId by remember { mutableStateOf<String?>(null) }
-    var playing by remember { mutableStateOf(false) }
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    var progressMs by remember { mutableStateOf(0) }
-    var durationMs by remember { mutableStateOf(0) }
+    val playback = remember { HistoryPlayback() }
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -114,20 +114,21 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     }
     var query by remember { mutableStateOf("") }
     var shownRaw by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val waveforms = remember { mutableStateMapOf<String, List<Float>>() }
 
     // Opening History is a second chance for the queue: a stale transcribing entry (its
     // worker stopped mid-upload) is reclaimed by the next worker pass, which pending work
     // alone may not trigger for a while.
     LaunchedEffect(Unit) { graph.dictationQueue.schedule() }
+    // Legacy recordings get their waveform once, streamed off the main thread.
+    LaunchedEffect(Unit) { graph.dictationStore.backfillPeaks() }
 
     fun stopPlayback() {
-        player?.release()
-        player = null
-        playingId = null
-        playing = false
-        progressMs = 0
-        durationMs = 0
+        playback.player?.release()
+        playback.player = null
+        playback.playingId = null
+        playback.playing = false
+        playback.progressMs = 0
+        playback.durationMs = 0
     }
 
     fun copy(entry: DictationEntry) {
@@ -142,19 +143,20 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
 
     /** Starts, pauses or seeks the entry's recording; [seek] is a 0..1 fraction. */
     fun play(entry: DictationEntry, seek: Float? = null) {
-        val current = player
-        if (playingId == entry.id && current != null) {
+        val current = playback.player
+        if (playback.playingId == entry.id && current != null) {
             if (seek != null) {
-                val target = (seek * durationMs).toInt().coerceIn(0, durationMs.coerceAtLeast(0))
+                val totalDuration = playback.durationMs
+                val target = (seek * totalDuration).toInt().coerceIn(0, totalDuration.coerceAtLeast(0))
                 current.seekTo(target)
-                progressMs = target
+                playback.progressMs = target
                 if (!current.isPlaying) current.start()
             } else if (current.isPlaying) {
                 current.pause()
             } else {
                 current.start()
             }
-            playing = current.isPlaying
+            playback.playing = current.isPlaying
             return
         }
         stopPlayback()
@@ -178,13 +180,13 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
             if (seek != null && total > 0) {
                 val target = (seek * total).toInt().coerceIn(0, total)
                 next.seekTo(target)
-                progressMs = target
+                playback.progressMs = target
             }
             next.start()
-            player = next
-            playingId = entry.id
-            playing = true
-            durationMs = total
+            playback.player = next
+            playback.playingId = entry.id
+            playback.playing = true
+            playback.durationMs = total
         } catch (e: Exception) {
             next.release()
             Toast.makeText(context, R.string.history_play_failed, Toast.LENGTH_SHORT).show()
@@ -207,302 +209,171 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     }
 
     // The position of the loaded recording, while one is loaded - paused or playing.
-    LaunchedEffect(playingId, player) {
-        while (player != null) {
-            progressMs = runCatching { player?.currentPosition ?: progressMs }.getOrDefault(progressMs)
+    LaunchedEffect(playback.playingId, playback.player) {
+        while (playback.player != null) {
+            val current = playback.player
+            if (current != null) {
+                playback.progressMs = runCatching { current.currentPosition }.getOrDefault(playback.progressMs)
+            }
             delay(250)
         }
     }
 
     DisposableEffect(Unit) {
-        onDispose { player?.release() }
+        onDispose { playback.player?.release() }
     }
 
-    SubPage(modifier) {
-        if (entries.isEmpty()) {
-            SectionCard(title = stringResource(R.string.history_title)) {
-                Text(stringResource(R.string.history_empty_title), style = MaterialTheme.typography.titleMedium, color = AmberPalette.Text)
-                Hint(stringResource(R.string.history_empty_text))
-            }
+    val storage = remember(storageBytes, context) {
+        Formatter.formatShortFileSize(context, storageBytes)
+    }
+    val visible = remember(entries, query) {
+        val needle = query.trim()
+        if (needle.isEmpty()) {
+            entries
         } else {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text(stringResource(R.string.history_search_hint)) },
-                singleLine = true,
-                shape = AmberShapes.Inner,
-                colors = fieldColors(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val needle = query.trim().lowercase()
-            val visible = if (needle.isEmpty()) {
-                entries
-            } else {
-                entries.filter { needle in it.text.lowercase() || needle in it.rawText.lowercase() }
+            entries.filter { entry ->
+                entry.text.contains(needle, ignoreCase = true) ||
+                    entry.rawText.contains(needle, ignoreCase = true)
             }
-            val pending = entries.count { it.waiting }
-            SectionCard(
-                title = stringResource(R.string.history_title),
-                trailing = {
-                    if (selecting) {
-                        IconButton(onClick = { stopSelecting() }) {
-                            Icon(AmberIcons.Close, contentDescription = stringResource(R.string.cancel), tint = AmberPalette.Muted)
+        }
+    }
+    val pending = remember(entries) { entries.count { it.waiting } }
+    val hasFinished = remember(entries) { entries.any { it.finished } }
+
+    if (!loaded) {
+        // The index is still being read: show neither "no dictations" nor stale storage.
+        Box(modifier.fillMaxSize())
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 32.dp),
+        ) {
+            if (entries.isEmpty()) {
+                item(key = "empty") {
+                    SectionCard(title = stringResource(R.string.history_title)) {
+                        Text(stringResource(R.string.history_empty_title), style = MaterialTheme.typography.titleMedium, color = AmberPalette.Text)
+                        Hint(stringResource(R.string.history_empty_text))
+                    }
+                }
+            } else {
+                item(key = "search") {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text(stringResource(R.string.history_search_hint)) },
+                        singleLine = true,
+                        shape = AmberShapes.Inner,
+                        colors = fieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item(key = "header") {
+                    SectionCard(
+                        title = stringResource(R.string.history_title),
+                        trailing = {
+                            if (selecting) {
+                                IconButton(onClick = { stopSelecting() }) {
+                                    Icon(AmberIcons.Close, contentDescription = stringResource(R.string.cancel), tint = AmberPalette.Muted)
+                                }
+                            } else {
+                                IconButton(onClick = { showExport = true }) {
+                                    Icon(AmberIcons.Download, contentDescription = stringResource(R.string.history_export), tint = AmberPalette.Primary)
+                                }
+                                IconButton(onClick = { startSelecting() }) {
+                                    Icon(AmberIcons.Checklist, contentDescription = stringResource(R.string.history_select), tint = AmberPalette.Primary)
+                                }
+                                if (hasFinished) {
+                                    IconButton(onClick = { confirmClear = true }) {
+                                        Icon(AmberIcons.DeleteSweep, contentDescription = stringResource(R.string.history_clear), tint = AmberPalette.Muted)
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.history_storage, storage), color = AmberPalette.Muted, style = MaterialTheme.typography.bodySmall)
+                        if (pending > 0) {
+                            Text(stringResource(R.string.history_pending, pending), color = AmberPalette.Primary, style = MaterialTheme.typography.bodySmall)
                         }
-                    } else {
-                        IconButton(onClick = { showExport = true }) {
-                            Icon(AmberIcons.Download, contentDescription = stringResource(R.string.history_export), tint = AmberPalette.Primary)
+                        if (!selecting) {
+                            TextButton(onClick = { importPicker.launch("audio/*") }) {
+                                Text(stringResource(R.string.history_import), color = AmberPalette.Primary)
+                            }
                         }
-                        IconButton(onClick = { startSelecting() }) {
-                            Icon(AmberIcons.Checklist, contentDescription = stringResource(R.string.history_select), tint = AmberPalette.Primary)
-                        }
-                        if (entries.any { it.finished }) {
-                            IconButton(onClick = { confirmClear = true }) {
-                                Icon(AmberIcons.DeleteSweep, contentDescription = stringResource(R.string.history_clear), tint = AmberPalette.Muted)
+                        if (selecting) {
+                            Text(
+                                stringResource(R.string.history_selected, selected.size),
+                                color = AmberPalette.Primary,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = { selected = entries.filter { it.finished }.mapTo(HashSet()) { it.id } },
+                                ) {
+                                    Icon(AmberIcons.DoneAll, contentDescription = stringResource(R.string.history_select_finished), tint = AmberPalette.Primary)
+                                }
+                                IconButton(
+                                    enabled = selected.isNotEmpty(),
+                                    onClick = { confirmDeleteSelected = true },
+                                ) {
+                                    Icon(
+                                        AmberIcons.Delete,
+                                        contentDescription = stringResource(R.string.history_delete_selected),
+                                        tint = if (selected.isNotEmpty()) AmberPalette.Error else AmberPalette.Muted,
+                                    )
+                                }
                             }
                         }
                     }
-                },
-            ) {
-                val storage = Formatter.formatShortFileSize(context, graph.dictationStore.storageBytes())
-                Text(stringResource(R.string.history_storage, storage), color = AmberPalette.Muted, style = MaterialTheme.typography.bodySmall)
-                if (pending > 0) {
-                    Text(stringResource(R.string.history_pending, pending), color = AmberPalette.Primary, style = MaterialTheme.typography.bodySmall)
                 }
-                if (!selecting) {
-                    TextButton(onClick = { importPicker.launch("audio/*") }) {
-                        Text(stringResource(R.string.history_import), color = AmberPalette.Primary)
-                    }
-                }
-                if (selecting) {
-                    Text(
-                        stringResource(R.string.history_selected, selected.size),
-                        color = AmberPalette.Primary,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(
-                            onClick = { selected = entries.filter { it.finished }.mapTo(HashSet()) { it.id } },
-                        ) {
-                            Icon(AmberIcons.DoneAll, contentDescription = stringResource(R.string.history_select_finished), tint = AmberPalette.Primary)
-                        }
-                        IconButton(
-                            enabled = selected.isNotEmpty(),
-                            onClick = { confirmDeleteSelected = true },
-                        ) {
-                            Icon(
-                                AmberIcons.Delete,
-                                contentDescription = stringResource(R.string.history_delete_selected),
-                                tint = if (selected.isNotEmpty()) AmberPalette.Error else AmberPalette.Muted,
+                if (visible.isEmpty()) {
+                    item(key = "no-match") {
+                        SectionCard(title = null) {
+                            Text(
+                                stringResource(R.string.history_search_none, query.trim()),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = AmberPalette.Muted,
                             )
                         }
                     }
                 }
-            }
-
-            if (visible.isEmpty()) {
-                SectionCard(title = null) {
-                    Text(
-                        stringResource(R.string.history_search_none, query.trim()),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = AmberPalette.Muted,
-                    )
-                }
-            }
-
-            visible.forEach { entry ->
-                key(entry.id) {
-                    val peaks = entry.peaks.ifEmpty { waveforms[entry.id].orEmpty() }
-                    // Entries from before the waveform was stored get theirs once, from the WAV,
-                    // then it is kept in the index like a new entry's.
-                    LaunchedEffect(entry.id, entry.audioFile, entry.peaks.isEmpty()) {
-                        if (entry.peaks.isEmpty() && entry.audioFile.isNotBlank() && entry.id !in waveforms) {
-                            val computed = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val file = graph.dictationStore.audioFile(entry)
-                                    if (!file.exists()) emptyList() else WaveformPeaks.peaks(PcmAudio.fromWav(file.readBytes()))
-                                }.getOrDefault(emptyList())
-                            }
-                            if (computed.isNotEmpty()) {
-                                waveforms[entry.id] = computed
-                                graph.dictationStore.savePeaks(entry.id, computed)
-                            }
-                        }
-                    }
-
-                    SectionCard(
-                        title = formatDate(entry.createdAt),
-                        subtitle = statusText(entry),
-                        modifier = if (selecting) Modifier.clickable { toggle(entry) } else Modifier,
-                        trailing = if (selecting) {
-                            {
-                                Checkbox(
-                                    checked = entry.id in selected,
-                                    onCheckedChange = { toggle(entry) },
-                                )
-                            }
-                        } else {
-                            null
+                items(visible, key = { it.id }) { entry ->
+                    HistoryEntryCard(
+                        entry = entry,
+                        selecting = selecting,
+                        selected = entry.id in selected,
+                        rawShown = entry.id in shownRaw,
+                        onToggleRaw = {
+                            shownRaw = if (entry.id in shownRaw) shownRaw - entry.id else shownRaw + entry.id
                         },
-                    ) {
-                        if (entry.status == EntryStatus.DONE) {
-                            if (entry.text.isBlank()) {
-                                Hint(stringResource(R.string.history_no_speech))
-                            } else {
-                                // Long dictations stay a short preview until asked for; the toggle
-                                // only appears when some of the text is actually hidden.
-                                CollapsibleText(
-                                    text = entry.text,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = AmberPalette.Text,
-                                    collapsedLines = 4,
-                                )
-                                // What the cleanup changed, on one tap: the text as recognized.
-                                if (entry.rawText.isNotBlank() && entry.rawText != entry.text) {
-                                    TextButton(onClick = {
-                                        shownRaw = if (entry.id in shownRaw) shownRaw - entry.id else shownRaw + entry.id
-                                    }) {
-                                        Text(
-                                            stringResource(if (entry.id in shownRaw) R.string.history_hide_raw else R.string.history_show_raw),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = AmberPalette.Primary,
-                                        )
-                                    }
-                                    if (entry.id in shownRaw) {
-                                        CollapsibleText(
-                                            text = entry.rawText,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = AmberPalette.Muted,
-                                            collapsedLines = 6,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(AmberShapes.Inner)
-                                                .background(AmberPalette.Elevated)
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        )
-                                    }
-                                }
+                        onToggleSelect = { toggle(entry) },
+                        playback = playback,
+                        onPlay = { seek -> play(entry, seek) },
+                        onCopy = { copy(it) },
+                        onRemoveAudio = { removeAudioId = entry.id },
+                        onInsertRaw = {
+                            stopPlayback()
+                            scope.launch { graph.dictation.deliverQueued(entry, entry.rawText) }
+                        },
+                        onRetry = {
+                            if (entry.status == EntryStatus.DONE) stopPlayback()
+                            scope.launch {
+                                graph.dictationStore.retry(entry.id)
+                                graph.dictationQueue.schedule()
                             }
-                        } else if (entry.status == EntryStatus.FAILED) {
-                            Hint(entry.error ?: stringResource(R.string.history_failed))
-                        } else {
-                            Hint(stringResource(if (entry.status == EntryStatus.TRANSCRIBING) R.string.history_transcribing else R.string.history_waiting))
-                        }
-                        if (entry.finished && entry.audioFile.isBlank()) {
-                            Hint(stringResource(R.string.history_audio_gone))
-                        }
-
-                        if (!selecting) {
-                            if (entry.audioFile.isNotBlank()) {
-                                val playLabel = when {
-                                    playingId != entry.id -> stringResource(R.string.history_play)
-                                    playing -> stringResource(R.string.history_pause)
-                                    else -> stringResource(R.string.history_resume)
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    IconButton(onClick = { play(entry) }, modifier = Modifier.size(44.dp)) {
-                                        Icon(
-                                            if (playingId == entry.id && playing) AmberIcons.Pause else AmberIcons.Play,
-                                            contentDescription = playLabel,
-                                            tint = AmberPalette.Primary,
-                                        )
-                                    }
-                                    Waveform(
-                                        peaks = peaks,
-                                        progress = if (playingId == entry.id && durationMs > 0) progressMs.toFloat() / durationMs else 0f,
-                                        onSeek = { play(entry, it) },
-                                        contentDescription = stringResource(R.string.history_seek),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(44.dp)
-                                            .padding(horizontal = 6.dp),
-                                    )
-                                    if (entry.finished) {
-                                        IconButton(onClick = { removeAudioId = entry.id }, modifier = Modifier.size(44.dp)) {
-                                            Icon(AmberIcons.MusicOff, contentDescription = stringResource(R.string.history_remove_audio), tint = AmberPalette.Muted)
-                                        }
-                                    }
-                                }
-                                if (playingId == entry.id && durationMs > 0) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(formatDuration(progressMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
-                                        Spacer(Modifier.weight(1f))
-                                        Text(formatDuration(durationMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (entry.text.isNotBlank()) {
-                                    IconButton(onClick = { copy(entry) }, modifier = Modifier.size(44.dp)) {
-                                        Icon(AmberIcons.Copy, contentDescription = stringResource(R.string.history_copy), tint = AmberPalette.Primary)
-                                    }
-                                }
-                                // The text as recognized, back into its field (or onto the
-                                // clipboard when the field is gone) - the undo of a cleanup
-                                // the speaker did not want, without transcribing again.
-                                if (entry.status == EntryStatus.DONE && entry.rawText.isNotBlank() && entry.rawText != entry.text) {
-                                    IconButton(
-                                        onClick = {
-                                            stopPlayback()
-                                            scope.launch { graph.dictation.deliverQueued(entry, entry.rawText) }
-                                        },
-                                        modifier = Modifier.size(44.dp),
-                                    ) {
-                                        Icon(AmberIcons.TextFields, contentDescription = stringResource(R.string.history_insert_raw), tint = AmberPalette.Primary)
-                                    }
-                                }
-                                if ((entry.status == EntryStatus.PENDING || entry.status == EntryStatus.FAILED) && entry.audioFile.isNotBlank()) {
-                                    IconButton(
-                                        onClick = {
-                                            scope.launch {
-                                                graph.dictationStore.retry(entry.id)
-                                                graph.dictationQueue.schedule()
-                                            }
-                                        },
-                                        modifier = Modifier.size(44.dp),
-                                    ) {
-                                        Icon(AmberIcons.Replay, contentDescription = stringResource(R.string.history_retry), tint = AmberPalette.Primary)
-                                    }
-                                } else if (entry.status == EntryStatus.DONE && entry.audioFile.isNotBlank()) {
-                                    IconButton(
-                                        onClick = {
-                                            stopPlayback()
-                                            scope.launch {
-                                                graph.dictationStore.retry(entry.id)
-                                                graph.dictationQueue.schedule()
-                                            }
-                                        },
-                                        modifier = Modifier.size(44.dp),
-                                    ) {
-                                        Icon(AmberIcons.Replay, contentDescription = stringResource(R.string.history_retranscribe), tint = AmberPalette.Primary)
-                                    }
-                                }
-                                IconButton(onClick = { confirmDeleteId = entry.id }, modifier = Modifier.size(44.dp)) {
-                                    Icon(AmberIcons.Delete, contentDescription = stringResource(R.string.history_delete), tint = AmberPalette.Error)
-                                }
-                            }
-                        }
-                    }
+                        },
+                        onDelete = { confirmDeleteId = entry.id },
+                    )
                 }
             }
         }
     }
 
     if (showExport) {
+        val settings by graph.settings.collectAsStateWithLifecycle()
         val report = remember(settings, entries) { buildReviewReport(settings, entries) }
         AlertDialog(
             onDismissRequest = { showExport = false },
@@ -582,7 +453,7 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDeleteId = null
-                    if (playingId == id) stopPlayback()
+                    if (playback.playingId == id) stopPlayback()
                     if (removeAudioId == id) removeAudioId = null
                     scope.launch { graph.dictationStore.delete(id) }
                 }) { Text(stringResource(R.string.delete), color = AmberPalette.Error) }
@@ -603,7 +474,7 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDeleteSelected = false
-                    if (playingId in ids) stopPlayback()
+                    if (playback.playingId in ids) stopPlayback()
                     stopSelecting()
                     scope.launch { graph.dictationStore.delete(ids) }
                 }) { Text(stringResource(R.string.delete), color = AmberPalette.Error) }
@@ -623,7 +494,7 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = {
                     removeAudioId = null
-                    if (playingId == id) stopPlayback()
+                    if (playback.playingId == id) stopPlayback()
                     scope.launch { graph.dictationStore.deleteAudio(id) }
                 }) { Text(stringResource(R.string.history_remove_audio), color = AmberPalette.Error) }
             },
@@ -631,6 +502,175 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                 TextButton(onClick = { removeAudioId = null }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
             },
         )
+    }
+}
+
+@Composable
+private fun HistoryEntryCard(
+    entry: DictationEntry,
+    selecting: Boolean,
+    selected: Boolean,
+    rawShown: Boolean,
+    onToggleRaw: () -> Unit,
+    onToggleSelect: () -> Unit,
+    playback: HistoryPlayback,
+    onPlay: (Float?) -> Unit,
+    onCopy: (DictationEntry) -> Unit,
+    onRemoveAudio: () -> Unit,
+    onInsertRaw: () -> Unit,
+    onRetry: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    SectionCard(
+        title = TimeFormats.dateTime(entry.createdAt),
+        subtitle = statusText(entry),
+        modifier = if (selecting) Modifier.clickable(onClick = onToggleSelect) else Modifier,
+        trailing = if (selecting) {
+            {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onToggleSelect() },
+                )
+            }
+        } else {
+            null
+        },
+    ) {
+        if (entry.status == EntryStatus.DONE) {
+            if (entry.text.isBlank()) {
+                Hint(stringResource(R.string.history_no_speech))
+            } else {
+                // Long dictations stay a short preview until asked for; the toggle
+                // only appears when some of the text is actually hidden.
+                CollapsibleText(
+                    text = entry.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = AmberPalette.Text,
+                    collapsedLines = 4,
+                )
+                // What the cleanup changed, on one tap: the text as recognized.
+                if (entry.rawText.isNotBlank() && entry.rawText != entry.text) {
+                    TextButton(onClick = onToggleRaw) {
+                        Text(
+                            stringResource(if (rawShown) R.string.history_hide_raw else R.string.history_show_raw),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AmberPalette.Primary,
+                        )
+                    }
+                    if (rawShown) {
+                        CollapsibleText(
+                            text = entry.rawText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AmberPalette.Muted,
+                            collapsedLines = 6,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(AmberShapes.Inner)
+                                .background(AmberPalette.Elevated)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+        } else if (entry.status == EntryStatus.FAILED) {
+            Hint(entry.error ?: stringResource(R.string.history_failed))
+        } else {
+            Hint(stringResource(if (entry.status == EntryStatus.TRANSCRIBING) R.string.history_transcribing else R.string.history_waiting))
+        }
+        if (entry.finished && entry.audioFile.isBlank()) {
+            Hint(stringResource(R.string.history_audio_gone))
+        }
+
+        if (!selecting) {
+            if (entry.audioFile.isNotBlank()) {
+                val playLabel = when {
+                    playback.playingId != entry.id -> stringResource(R.string.history_play)
+                    playback.playing -> stringResource(R.string.history_pause)
+                    else -> stringResource(R.string.history_resume)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { onPlay(null) }, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            if (playback.playingId == entry.id && playback.playing) AmberIcons.Pause else AmberIcons.Play,
+                            contentDescription = playLabel,
+                            tint = AmberPalette.Primary,
+                        )
+                    }
+                    Waveform(
+                        peaks = entry.peaks,
+                        progress = if (playback.playingId == entry.id && playback.durationMs > 0) {
+                            playback.progressMs.toFloat() / playback.durationMs
+                        } else {
+                            0f
+                        },
+                        onSeek = { onPlay(it) },
+                        contentDescription = stringResource(R.string.history_seek),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .padding(horizontal = 6.dp),
+                    )
+                    if (entry.finished) {
+                        IconButton(onClick = onRemoveAudio, modifier = Modifier.size(44.dp)) {
+                            Icon(AmberIcons.MusicOff, contentDescription = stringResource(R.string.history_remove_audio), tint = AmberPalette.Muted)
+                        }
+                    }
+                }
+                if (playback.playingId == entry.id && playback.durationMs > 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(formatDuration(playback.progressMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
+                        Spacer(Modifier.weight(1f))
+                        Text(formatDuration(playback.durationMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (entry.text.isNotBlank()) {
+                    IconButton(onClick = { onCopy(entry) }, modifier = Modifier.size(44.dp)) {
+                        Icon(AmberIcons.Copy, contentDescription = stringResource(R.string.history_copy), tint = AmberPalette.Primary)
+                    }
+                }
+                // The text as recognized, back into its field (or onto the
+                // clipboard when the field is gone) - the undo of a cleanup
+                // the speaker did not want, without transcribing again.
+                if (entry.status == EntryStatus.DONE && entry.rawText.isNotBlank() && entry.rawText != entry.text) {
+                    IconButton(
+                        onClick = onInsertRaw,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(AmberIcons.TextFields, contentDescription = stringResource(R.string.history_insert_raw), tint = AmberPalette.Primary)
+                    }
+                }
+                if (entry.audioFile.isNotBlank()) {
+                    IconButton(
+                        onClick = onRetry,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(
+                            AmberIcons.Replay,
+                            contentDescription = stringResource(
+                                if (entry.status == EntryStatus.DONE) R.string.history_retranscribe else R.string.history_retry,
+                            ),
+                            tint = AmberPalette.Primary,
+                        )
+                    }
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
+                    Icon(AmberIcons.Delete, contentDescription = stringResource(R.string.history_delete), tint = AmberPalette.Error)
+                }
+            }
+        }
     }
 }
 
@@ -710,11 +750,6 @@ private fun formatDuration(ms: Long): String {
     return if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
 }
 
-private fun formatDate(millis: Long): String =
-    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withLocale(Locale.getDefault())
-        .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
-
 /**
  * The review report (see [ReviewReport] for its wording): the prompt as sent, then every
  * finished dictation as a raw/cleaned pair, oldest first. One paste into a strong model.
@@ -736,7 +771,7 @@ private fun buildReviewReport(settings: AmethystSettings, entries: List<Dictatio
             append(
                 ReviewReport.block(
                     n = at + 1,
-                    whenText = formatDate(entry.createdAt),
+                    whenText = TimeFormats.dateTime(entry.createdAt),
                     engine = entry.engineId?.let { engines[it]?.displayName ?: it },
                     model = entry.modelId?.takeIf { it.isNotBlank() },
                     status = entry.status.name,
