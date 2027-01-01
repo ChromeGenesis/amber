@@ -1,0 +1,1 @@
+- Chronik auf einen Blick: Lange Diktate zeigen die ersten vier Zeilen mit „Mehr anzeigen“, sodass eine Aufnahme nicht mehr den Rest der Liste vom Bildschirm schiebt. „Weniger anzeigen“ klappt sie wieder ein; ein langer Rohtext klappt genauso.

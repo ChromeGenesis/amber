@@ -142,6 +142,16 @@ object AmberIcons {
     val DeleteSweep: ImageVector by lazy {
         symbol("DeleteSweep", "M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z", viewport = 24f)
     }
+
+    /** expand_more - open a shortened text. */
+    val ExpandMore: ImageVector by lazy {
+        symbol("ExpandMore", "M12 15.41 5.59 9 7 7.59l5 5 5-5L18.41 9z", viewport = 24f)
+    }
+
+    /** expand_less - close a shortened text. */
+    val ExpandLess: ImageVector by lazy {
+        symbol("ExpandLess", "M12 8.59 18.41 15 17 16.41l-5-5-5 5L5.59 15z", viewport = 24f)
+    }
 }
 
 /**

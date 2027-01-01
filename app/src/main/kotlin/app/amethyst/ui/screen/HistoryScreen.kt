@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -34,17 +36,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -307,180 +314,186 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
             }
 
             visible.forEach { entry ->
-                val peaks = entry.peaks.ifEmpty { waveforms[entry.id].orEmpty() }
-                // Entries from before the waveform was stored get theirs once, from the WAV,
-                // then it is kept in the index like a new entry's.
-                LaunchedEffect(entry.id, entry.audioFile, entry.peaks.isEmpty()) {
-                    if (entry.peaks.isEmpty() && entry.audioFile.isNotBlank() && entry.id !in waveforms) {
-                        val computed = withContext(Dispatchers.IO) {
-                            runCatching {
-                                val file = graph.dictationStore.audioFile(entry)
-                                if (!file.exists()) emptyList() else WaveformPeaks.peaks(PcmAudio.fromWav(file.readBytes()))
-                            }.getOrDefault(emptyList())
-                        }
-                        if (computed.isNotEmpty()) {
-                            waveforms[entry.id] = computed
-                            graph.dictationStore.savePeaks(entry.id, computed)
-                        }
-                    }
-                }
-
-                SectionCard(
-                    title = formatDate(entry.createdAt),
-                    subtitle = statusText(entry),
-                    modifier = if (selecting) Modifier.clickable { toggle(entry) } else Modifier,
-                    trailing = if (selecting) {
-                        {
-                            Checkbox(
-                                checked = entry.id in selected,
-                                onCheckedChange = { toggle(entry) },
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                ) {
-                    if (entry.status == EntryStatus.DONE) {
-                        if (entry.text.isBlank()) {
-                            Hint(stringResource(R.string.history_no_speech))
-                        } else {
-                            Text(
-                                entry.text,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = AmberPalette.Text,
-                            )
-                            // What the cleanup changed, on one tap: the text as recognized.
-                            if (entry.rawText.isNotBlank() && entry.rawText != entry.text) {
-                                TextButton(onClick = {
-                                    shownRaw = if (entry.id in shownRaw) shownRaw - entry.id else shownRaw + entry.id
-                                }) {
-                                    Text(
-                                        stringResource(if (entry.id in shownRaw) R.string.history_hide_raw else R.string.history_show_raw),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = AmberPalette.Primary,
-                                    )
-                                }
-                                if (entry.id in shownRaw) {
-                                    Text(
-                                        entry.rawText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = AmberPalette.Muted,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(AmberShapes.Inner)
-                                            .background(AmberPalette.Elevated)
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    )
-                                }
+                key(entry.id) {
+                    val peaks = entry.peaks.ifEmpty { waveforms[entry.id].orEmpty() }
+                    // Entries from before the waveform was stored get theirs once, from the WAV,
+                    // then it is kept in the index like a new entry's.
+                    LaunchedEffect(entry.id, entry.audioFile, entry.peaks.isEmpty()) {
+                        if (entry.peaks.isEmpty() && entry.audioFile.isNotBlank() && entry.id !in waveforms) {
+                            val computed = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val file = graph.dictationStore.audioFile(entry)
+                                    if (!file.exists()) emptyList() else WaveformPeaks.peaks(PcmAudio.fromWav(file.readBytes()))
+                                }.getOrDefault(emptyList())
+                            }
+                            if (computed.isNotEmpty()) {
+                                waveforms[entry.id] = computed
+                                graph.dictationStore.savePeaks(entry.id, computed)
                             }
                         }
-                    } else if (entry.status == EntryStatus.FAILED) {
-                        Hint(entry.error ?: stringResource(R.string.history_failed))
-                    } else {
-                        Hint(stringResource(if (entry.status == EntryStatus.TRANSCRIBING) R.string.history_transcribing else R.string.history_waiting))
-                    }
-                    if (entry.finished && entry.audioFile.isBlank()) {
-                        Hint(stringResource(R.string.history_audio_gone))
                     }
 
-                    if (!selecting) {
-                        if (entry.audioFile.isNotBlank()) {
-                            val playLabel = when {
-                                playingId != entry.id -> stringResource(R.string.history_play)
-                                playing -> stringResource(R.string.history_pause)
-                                else -> stringResource(R.string.history_resume)
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                IconButton(onClick = { play(entry) }, modifier = Modifier.size(44.dp)) {
-                                    Icon(
-                                        if (playingId == entry.id && playing) AmberIcons.Pause else AmberIcons.Play,
-                                        contentDescription = playLabel,
-                                        tint = AmberPalette.Primary,
-                                    )
-                                }
-                                Waveform(
-                                    peaks = peaks,
-                                    progress = if (playingId == entry.id && durationMs > 0) progressMs.toFloat() / durationMs else 0f,
-                                    onSeek = { play(entry, it) },
-                                    contentDescription = stringResource(R.string.history_seek),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .padding(horizontal = 6.dp),
+                    SectionCard(
+                        title = formatDate(entry.createdAt),
+                        subtitle = statusText(entry),
+                        modifier = if (selecting) Modifier.clickable { toggle(entry) } else Modifier,
+                        trailing = if (selecting) {
+                            {
+                                Checkbox(
+                                    checked = entry.id in selected,
+                                    onCheckedChange = { toggle(entry) },
                                 )
-                                if (entry.finished) {
-                                    IconButton(onClick = { removeAudioId = entry.id }, modifier = Modifier.size(44.dp)) {
-                                        Icon(AmberIcons.MusicOff, contentDescription = stringResource(R.string.history_remove_audio), tint = AmberPalette.Muted)
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
+                        if (entry.status == EntryStatus.DONE) {
+                            if (entry.text.isBlank()) {
+                                Hint(stringResource(R.string.history_no_speech))
+                            } else {
+                                // Long dictations stay a short preview until asked for; the toggle
+                                // only appears when some of the text is actually hidden.
+                                CollapsibleText(
+                                    text = entry.text,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = AmberPalette.Text,
+                                    collapsedLines = 4,
+                                )
+                                // What the cleanup changed, on one tap: the text as recognized.
+                                if (entry.rawText.isNotBlank() && entry.rawText != entry.text) {
+                                    TextButton(onClick = {
+                                        shownRaw = if (entry.id in shownRaw) shownRaw - entry.id else shownRaw + entry.id
+                                    }) {
+                                        Text(
+                                            stringResource(if (entry.id in shownRaw) R.string.history_hide_raw else R.string.history_show_raw),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = AmberPalette.Primary,
+                                        )
+                                    }
+                                    if (entry.id in shownRaw) {
+                                        CollapsibleText(
+                                            text = entry.rawText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = AmberPalette.Muted,
+                                            collapsedLines = 6,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(AmberShapes.Inner)
+                                                .background(AmberPalette.Elevated)
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        )
                                     }
                                 }
                             }
-                            if (playingId == entry.id && durationMs > 0) {
+                        } else if (entry.status == EntryStatus.FAILED) {
+                            Hint(entry.error ?: stringResource(R.string.history_failed))
+                        } else {
+                            Hint(stringResource(if (entry.status == EntryStatus.TRANSCRIBING) R.string.history_transcribing else R.string.history_waiting))
+                        }
+                        if (entry.finished && entry.audioFile.isBlank()) {
+                            Hint(stringResource(R.string.history_audio_gone))
+                        }
+
+                        if (!selecting) {
+                            if (entry.audioFile.isNotBlank()) {
+                                val playLabel = when {
+                                    playingId != entry.id -> stringResource(R.string.history_play)
+                                    playing -> stringResource(R.string.history_pause)
+                                    else -> stringResource(R.string.history_resume)
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(formatDuration(progressMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
-                                    Spacer(Modifier.weight(1f))
-                                    Text(formatDuration(durationMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
+                                    IconButton(onClick = { play(entry) }, modifier = Modifier.size(44.dp)) {
+                                        Icon(
+                                            if (playingId == entry.id && playing) AmberIcons.Pause else AmberIcons.Play,
+                                            contentDescription = playLabel,
+                                            tint = AmberPalette.Primary,
+                                        )
+                                    }
+                                    Waveform(
+                                        peaks = peaks,
+                                        progress = if (playingId == entry.id && durationMs > 0) progressMs.toFloat() / durationMs else 0f,
+                                        onSeek = { play(entry, it) },
+                                        contentDescription = stringResource(R.string.history_seek),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                            .padding(horizontal = 6.dp),
+                                    )
+                                    if (entry.finished) {
+                                        IconButton(onClick = { removeAudioId = entry.id }, modifier = Modifier.size(44.dp)) {
+                                            Icon(AmberIcons.MusicOff, contentDescription = stringResource(R.string.history_remove_audio), tint = AmberPalette.Muted)
+                                        }
+                                    }
+                                }
+                                if (playingId == entry.id && durationMs > 0) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(formatDuration(progressMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
+                                        Spacer(Modifier.weight(1f))
+                                        Text(formatDuration(durationMs.toLong()), style = MaterialTheme.typography.labelSmall, color = AmberPalette.Muted)
+                                    }
                                 }
                             }
-                        }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (entry.text.isNotBlank()) {
-                                IconButton(onClick = { copy(entry) }, modifier = Modifier.size(44.dp)) {
-                                    Icon(AmberIcons.Copy, contentDescription = stringResource(R.string.history_copy), tint = AmberPalette.Primary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (entry.text.isNotBlank()) {
+                                    IconButton(onClick = { copy(entry) }, modifier = Modifier.size(44.dp)) {
+                                        Icon(AmberIcons.Copy, contentDescription = stringResource(R.string.history_copy), tint = AmberPalette.Primary)
+                                    }
                                 }
-                            }
-                            // The text as recognized, back into its field (or onto the
-                            // clipboard when the field is gone) - the undo of a cleanup
-                            // the speaker did not want, without transcribing again.
-                            if (entry.status == EntryStatus.DONE && entry.rawText.isNotBlank() && entry.rawText != entry.text) {
-                                IconButton(
-                                    onClick = {
-                                        stopPlayback()
-                                        scope.launch { graph.dictation.deliverQueued(entry, entry.rawText) }
-                                    },
-                                    modifier = Modifier.size(44.dp),
-                                ) {
-                                    Icon(AmberIcons.TextFields, contentDescription = stringResource(R.string.history_insert_raw), tint = AmberPalette.Primary)
+                                // The text as recognized, back into its field (or onto the
+                                // clipboard when the field is gone) - the undo of a cleanup
+                                // the speaker did not want, without transcribing again.
+                                if (entry.status == EntryStatus.DONE && entry.rawText.isNotBlank() && entry.rawText != entry.text) {
+                                    IconButton(
+                                        onClick = {
+                                            stopPlayback()
+                                            scope.launch { graph.dictation.deliverQueued(entry, entry.rawText) }
+                                        },
+                                        modifier = Modifier.size(44.dp),
+                                    ) {
+                                        Icon(AmberIcons.TextFields, contentDescription = stringResource(R.string.history_insert_raw), tint = AmberPalette.Primary)
+                                    }
                                 }
-                            }
-                            if ((entry.status == EntryStatus.PENDING || entry.status == EntryStatus.FAILED) && entry.audioFile.isNotBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        scope.launch {
-                                            graph.dictationStore.retry(entry.id)
-                                            graph.dictationQueue.schedule()
-                                        }
-                                    },
-                                    modifier = Modifier.size(44.dp),
-                                ) {
-                                    Icon(AmberIcons.Replay, contentDescription = stringResource(R.string.history_retry), tint = AmberPalette.Primary)
+                                if ((entry.status == EntryStatus.PENDING || entry.status == EntryStatus.FAILED) && entry.audioFile.isNotBlank()) {
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                graph.dictationStore.retry(entry.id)
+                                                graph.dictationQueue.schedule()
+                                            }
+                                        },
+                                        modifier = Modifier.size(44.dp),
+                                    ) {
+                                        Icon(AmberIcons.Replay, contentDescription = stringResource(R.string.history_retry), tint = AmberPalette.Primary)
+                                    }
+                                } else if (entry.status == EntryStatus.DONE && entry.audioFile.isNotBlank()) {
+                                    IconButton(
+                                        onClick = {
+                                            stopPlayback()
+                                            scope.launch {
+                                                graph.dictationStore.retry(entry.id)
+                                                graph.dictationQueue.schedule()
+                                            }
+                                        },
+                                        modifier = Modifier.size(44.dp),
+                                    ) {
+                                        Icon(AmberIcons.Replay, contentDescription = stringResource(R.string.history_retranscribe), tint = AmberPalette.Primary)
+                                    }
                                 }
-                            } else if (entry.status == EntryStatus.DONE && entry.audioFile.isNotBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        stopPlayback()
-                                        scope.launch {
-                                            graph.dictationStore.retry(entry.id)
-                                            graph.dictationQueue.schedule()
-                                        }
-                                    },
-                                    modifier = Modifier.size(44.dp),
-                                ) {
-                                    Icon(AmberIcons.Replay, contentDescription = stringResource(R.string.history_retranscribe), tint = AmberPalette.Primary)
+                                IconButton(onClick = { confirmDeleteId = entry.id }, modifier = Modifier.size(44.dp)) {
+                                    Icon(AmberIcons.Delete, contentDescription = stringResource(R.string.history_delete), tint = AmberPalette.Error)
                                 }
-                            }
-                            IconButton(onClick = { confirmDeleteId = entry.id }, modifier = Modifier.size(44.dp)) {
-                                Icon(AmberIcons.Delete, contentDescription = stringResource(R.string.history_delete), tint = AmberPalette.Error)
                             }
                         }
                     }
@@ -618,6 +631,60 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                 TextButton(onClick = { removeAudioId = null }) { Text(stringResource(R.string.cancel), color = AmberPalette.Muted) }
             },
         )
+    }
+}
+
+/**
+ * Text that stays a readable preview in a list: [collapsedLines] lines until the reader taps
+ * "Show more", and the toggle only exists when the text does not fit. Expansion is kept per
+ * text across rotations and while scrolling.
+ */
+@Composable
+private fun CollapsibleText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    collapsedLines: Int,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by rememberSaveable(text) { mutableStateOf(false) }
+    var overflows by remember(text) { mutableStateOf(false) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
+            overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+            onTextLayout = { layout ->
+                if (!expanded) {
+                    val more = layout.hasVisualOverflow || layout.lineCount > collapsedLines
+                    if (more != overflows) overflows = more
+                }
+            },
+        )
+        if (overflows || expanded) {
+            TextButton(
+                onClick = {
+                    if (expanded) overflows = true
+                    expanded = !expanded
+                },
+                contentPadding = PaddingValues(start = 0.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            ) {
+                Text(
+                    stringResource(if (expanded) R.string.history_show_less else R.string.history_show_more),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AmberPalette.Primary,
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    if (expanded) AmberIcons.ExpandLess else AmberIcons.ExpandMore,
+                    contentDescription = null,
+                    tint = AmberPalette.Primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
     }
 }
 

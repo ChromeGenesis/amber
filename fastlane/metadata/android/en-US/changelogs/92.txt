@@ -1,0 +1,1 @@
+- History reads at a glance: long dictations show the first four lines with a Show more control, so one recording no longer pushes the rest of the list off the screen. Show less folds it back; a long raw text folds the same way.
