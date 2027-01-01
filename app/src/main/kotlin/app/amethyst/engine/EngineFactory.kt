@@ -4,6 +4,7 @@ import android.content.Context
 import app.amethyst.core.audio.AudioEncoder
 import app.amethyst.core.engine.AmberCatalogs
 import app.amethyst.core.engine.ChatDialect
+import app.amethyst.core.engine.CompressedUpload
 import app.amethyst.core.engine.ConfigIssue
 import app.amethyst.core.engine.EngineCapabilities
 import app.amethyst.core.engine.EngineConfigValidator
@@ -47,7 +48,7 @@ class EngineFactory(
     private val tinfoil: TinfoilVerifier,
     private val parakeetModels: ParakeetModelStore,
     private val sherpaRuntime: SherpaRuntime,
-    /** Compresses recordings for an Amber server whose list takes it; null where it cannot. */
+    /** Compresses recordings for Groq or an Amber server whose list takes it; null where it cannot. */
     private val encoder: AudioEncoder?,
     private val settings: () -> AmethystSettings,
     /** An engine's server answered a compressed upload with 400: (engine id, address). */
@@ -91,10 +92,18 @@ class EngineFactory(
                         // sends only over a connection bound to the attested key. Any other
                         // host stays plain CLOUD.
                         attestationVerifier = tinfoil.takeIf { EnginePresets.enclaveRepoFor(baseUrl) != null },
-                        // Ogg Opus only for an own server whose stored list takes it; every
-                        // other server - Groq, OpenAI, Tinfoil, any plain own one - gets WAV.
+                        // Ogg Opus for Groq and for an own server whose stored list takes it;
+                        // OpenAI, Tinfoil and plain own servers get WAV.
                         compressedUpload = AmberCatalogs.compressedUpload(settings(), config, encoder) {
                             compressionRefused(config.id, baseUrl)
+                        } ?: if (
+                            encoder != null &&
+                            !config.requireEnclave &&
+                            ServerProviders.forUrl(baseUrl).takesOpus
+                        ) {
+                            CompressedUpload(encoder)
+                        } else {
+                            null
                         },
                         amberServer = AmberCatalogs.isAmber(settings(), config),
                     ),

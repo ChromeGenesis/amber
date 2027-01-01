@@ -34,9 +34,9 @@ import kotlin.coroutines.CoroutineContext
  * so to keep their voice off ordinary servers, and quietly downgrading to plain HTTPS would
  * break exactly that.
  *
- * With a [CompressedUpload] (only an Amber server whose list takes it) the recording goes up as
- * Ogg Opus instead of WAV; without one, or when the encoder cannot, the request is the WAV one
- * every other service gets.
+ * With a [CompressedUpload] (Groq, or an Amber server whose list takes it) the recording goes
+ * up as Ogg Opus instead of WAV; without one, or when the encoder cannot, the request is the
+ * WAV one every other service gets.
  *
  * An [amberServer] (an own server whose stored list says it is Amber PC or Amber Server) takes
  * several languages at once and detects among them; any other service takes one code or none.

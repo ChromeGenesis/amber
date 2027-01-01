@@ -20,8 +20,8 @@ data class UploadReport(val oggOpus: Boolean, val bytes: Int, val opusRefused: B
 
 /**
  * Compressing an engine's recordings before they go up: about a seventh to a tenth of the WAV,
- * which is where the time goes on a weak uplink. Only for a server whose list takes it - see
- * [AmberCatalogs.compressedUpload]. Whatever goes wrong, the WAV goes up instead.
+ * which is where the time goes on a weak uplink. For Groq and a server whose list takes it -
+ * see [AmberCatalogs.compressedUpload]. Whatever goes wrong, the WAV goes up instead.
  */
 class CompressedUpload(
     private val encoder: AudioEncoder,

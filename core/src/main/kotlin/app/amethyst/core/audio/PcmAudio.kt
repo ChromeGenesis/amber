@@ -27,6 +27,35 @@ class PcmAudio(
     fun toWav(): ByteArray {
         val dataBytes = samples.size * 2
         val out = ByteArray(WAV_HEADER_SIZE + dataBytes)
+        wavHeader(dataBytes).copyInto(out)
+        var p = WAV_HEADER_SIZE
+        for (s in samples) {
+            val v = s.toInt()
+            out[p++] = (v and 0xFF).toByte()
+            out[p++] = ((v shr 8) and 0xFF).toByte()
+        }
+        return out
+    }
+
+    /** Writes the same bytes as [toWav] without holding the whole file in memory. */
+    fun writeWav(out: java.io.OutputStream) {
+        out.write(wavHeader(samples.size * 2))
+        val buffer = ByteArray(16 * 1024)
+        var i = 0
+        while (i < samples.size) {
+            val count = minOf(samples.size - i, buffer.size / 2)
+            for (j in 0 until count) {
+                val v = samples[i + j].toInt()
+                buffer[2 * j] = (v and 0xFF).toByte()
+                buffer[2 * j + 1] = ((v shr 8) and 0xFF).toByte()
+            }
+            out.write(buffer, 0, count * 2)
+            i += count
+        }
+    }
+
+    private fun wavHeader(dataBytes: Int): ByteArray {
+        val out = ByteArray(WAV_HEADER_SIZE)
         var p = 0
 
         fun ascii(s: String) {
@@ -60,12 +89,6 @@ class PcmAudio(
         le16(16)                 // bits per sample
         ascii("data")
         le32(dataBytes)
-
-        for (s in samples) {
-            val v = s.toInt()
-            out[p++] = (v and 0xFF).toByte()
-            out[p++] = ((v shr 8) and 0xFF).toByte()
-        }
         return out
     }
 
@@ -87,7 +110,8 @@ class PcmAudio(
             var channels = 0
             var sampleRate = 0
             var bits = 0
-            var data: ByteArray? = null
+            var dataOffset = -1
+            var dataSize = 0
             var pos = 12
             while (pos + 8 <= bytes.size) {
                 val id = bytes.ascii(pos, 4)
@@ -102,17 +126,21 @@ class PcmAudio(
                         sampleRate = bytes.le32(body + 4).toInt()
                         bits = bytes.le16(body + 14)
                     }
-                    "data" -> data = bytes.copyOfRange(body, body + size.toInt())
+                    "data" -> {
+                        dataOffset = body
+                        dataSize = size.toInt()
+                    }
                 }
                 pos = body + size.toInt() + (size.toInt() and 1)
             }
             require(format == 1 && bits == 16) { "only 16-bit PCM WAV is supported (format=$format, bits=$bits)" }
             require(channels == 1 || channels == 2) { "only mono or stereo WAV is supported (channels=$channels)" }
             require(sampleRate > 0) { "WAV has no sample rate" }
-            val payload = requireNotNull(data) { "WAV has no data chunk" }
-            val samples = ShortArray(payload.size / 2) { i ->
-                val lo = payload[i * 2].toInt() and 0xFF
-                val hi = payload[i * 2 + 1].toInt() and 0xFF
+            require(dataOffset >= 0) { "WAV has no data chunk" }
+            val samples = ShortArray(dataSize / 2) { i ->
+                val p = dataOffset + i * 2
+                val lo = bytes[p].toInt() and 0xFF
+                val hi = bytes[p + 1].toInt() and 0xFF
                 (lo or (hi shl 8)).toShort()
             }
             return PcmAudio(samples, sampleRate, channels)

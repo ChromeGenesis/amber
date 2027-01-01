@@ -391,6 +391,7 @@ object AudioImporter {
                 chunk.copyInto(interleaved, at)
                 at += chunk.size
             }
+            chunks.clear()
             return PcmAudio(toMono16k(interleaved, sampleRate, channels), PcmAudio.DEFAULT_SAMPLE_RATE, 1)
         } catch (e: Exception) {
             return null
@@ -416,24 +417,31 @@ object AudioImporter {
 
     private fun toMono16k(interleaved: ShortArray, sampleRate: Int, channels: Int): ShortArray {
         val frames = interleaved.size / channels
-        val mono = ShortArray(frames) { frame ->
-            if (channels == 1) {
-                interleaved[frame]
-            } else {
-                ((interleaved[frame * 2].toInt() + interleaved[frame * 2 + 1].toInt()) / 2).toShort()
-            }
+        if (frames == 0) return ShortArray(0)
+        if (sampleRate == PcmAudio.DEFAULT_SAMPLE_RATE) {
+            if (channels == 1) return interleaved
+            return ShortArray(frames) { frame -> frameAt(interleaved, frame, channels) }
         }
-        if (sampleRate == PcmAudio.DEFAULT_SAMPLE_RATE || frames == 0) return mono
-        val outLength = (mono.size.toLong() * PcmAudio.DEFAULT_SAMPLE_RATE / sampleRate).toInt()
+        val outLength = (frames.toLong() * PcmAudio.DEFAULT_SAMPLE_RATE / sampleRate).toInt()
         val step = sampleRate.toDouble() / PcmAudio.DEFAULT_SAMPLE_RATE
         return ShortArray(outLength) { i ->
             val position = i * step
-            val index = position.toInt()
-            val next = min(index + 1, mono.lastIndex)
+            val index = min(position.toInt(), frames - 1)
+            val next = min(index + 1, frames - 1)
             val fraction = (position - index).toFloat()
-            (mono[index] * (1 - fraction) + mono[next] * fraction).toInt().toShort()
+            val a = frameAt(interleaved, index, channels)
+            val b = frameAt(interleaved, next, channels)
+            (a * (1 - fraction) + b * fraction).toInt().toShort()
         }
     }
+
+    private fun frameAt(interleaved: ShortArray, frame: Int, channels: Int): Short =
+        if (channels == 1) {
+            interleaved[frame]
+        } else {
+            val at = frame * 2
+            ((interleaved[at].toInt() + interleaved[at + 1].toInt()) / 2).toShort()
+        }
 
     /** Decoding is mostly fixed cost; the clock creeps if the container gives no duration. */
     private const val DECODE_ESTIMATE_MS = 3_000L

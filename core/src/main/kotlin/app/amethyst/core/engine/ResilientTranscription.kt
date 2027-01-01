@@ -8,8 +8,13 @@ import kotlin.math.min
 import kotlinx.coroutines.delay
 
 /**
- * Transcribes a long recording through a server engine in pieces cut at quiet points, one
- * request at a time.
+ * Transcribes a long recording through a server engine in pieces of up to ten minutes, cut
+ * at quiet points, one request at a time.
+ *
+ * A piece is large enough that an hour-long file is a handful of requests, not one per
+ * half-minute; cuts only land in a pause so no word is split, and no audio is removed. The
+ * piece length also follows the recording's format: no piece exceeds about 24 MB as WAV, so
+ * a higher sample rate is cut shorter and still fits a 25 MB request.
  *
  * Unlike [ChunkedTranscription], a failed piece never sends the whole recording in one go:
  * a long file does not fit a single request, which is what makes a service answer "too long"
@@ -21,7 +26,8 @@ import kotlinx.coroutines.delay
  * - a piece with no speech is skipped, as in [ChunkedTranscription].
  *
  * The language the first piece was recognized in is kept, and each piece gets the text so
- * far as its prompt, so sentences and spellings carry across the cuts.
+ * far as its prompt, so sentences and spellings carry across the cuts. Pieces are ranges
+ * into the recording and are copied one at a time, so a long file is not held twice.
  */
 class ResilientTranscription(
     private val engine: SttEngine,
@@ -31,7 +37,8 @@ class ResilientTranscription(
     private val maxChunkMs: Int = DEFAULT_CHUNK_MS,
 ) {
 
-    private class Piece(val audio: PcmAudio, val startMs: Long)
+    /** A slice of the recording, in frames of all channels; copied only when it is sent. */
+    private data class Piece(val fromFrame: Int, val toFrame: Int, val startMs: Long)
 
     suspend fun transcribe(
         audio: PcmAudio,
@@ -42,9 +49,11 @@ class ResilientTranscription(
 
         val queue = ArrayDeque<Piece>()
         var offset = 0L
-        for (part in splitAtQuiet(audio, maxChunkMs)) {
-            queue.addLast(Piece(part, offset))
-            offset += part.durationMs
+        val cuts = cutFrames(audio, 0, audio.frameCount, effectiveMaxChunkMs(audio))
+        for (i in 0 until cuts.size - 1) {
+            val part = Piece(cuts[i], cuts[i + 1], offset)
+            queue.addLast(part)
+            offset += partMs(audio, part)
         }
 
         val texts = mutableListOf<String>()
@@ -55,6 +64,12 @@ class ResilientTranscription(
 
         while (queue.isNotEmpty()) {
             val piece = queue.removeFirst()
+            val pieceMs = partMs(audio, piece)
+            val slice = if (piece.fromFrame == 0 && piece.toFrame == audio.frameCount) {
+                audio
+            } else {
+                slice(audio, piece.fromFrame, piece.toFrame)
+            }
             var retries = 0
             var split = false
             while (true) {
@@ -62,7 +77,7 @@ class ResilientTranscription(
                     languageTag = lockedLanguage ?: options.languageTag,
                     precedingText = ChunkedTranscription.join(texts).takeLast(PROMPT_CHARS).ifBlank { null },
                 )
-                val result = engine.transcribe(piece.audio, chunkOptions)
+                val result = engine.transcribe(slice, chunkOptions)
                 val error = result.exceptionOrNull()
                 if (error == null) {
                     val transcript = result.getOrThrow()
@@ -78,13 +93,13 @@ class ResilientTranscription(
                     // A pause, a cough or a piece the engine judged silence: nothing to keep.
                 } else {
                     if (error.isTooLong()) {
-                        val halfMs = (piece.audio.durationMs / 2).toInt()
+                        val halfMs = (pieceMs / 2).toInt()
                         if (halfMs >= MIN_SPLIT_MS) {
-                            val parts = splitAtQuiet(piece.audio, halfMs)
-                            if (parts.size > 1) {
+                            val cuts = cutFrames(audio, piece.fromFrame, piece.toFrame, halfMs)
+                            if (cuts.size > 2) {
                                 var subStart = piece.startMs
-                                val pieces = parts.map { part ->
-                                    Piece(part, subStart).also { subStart += part.durationMs }
+                                val pieces = (0 until cuts.size - 1).map { i ->
+                                    Piece(cuts[i], cuts[i + 1], subStart).also { subStart += partMs(audio, it) }
                                 }
                                 for (i in pieces.indices.reversed()) queue.addFirst(pieces[i])
                                 split = true
@@ -100,7 +115,7 @@ class ResilientTranscription(
                     }
                     return Result.failure(error)
                 }
-                doneMs += piece.audio.durationMs
+                doneMs += pieceMs
                 onProgress(min(doneMs, totalMs), totalMs)
                 break
             }
@@ -150,45 +165,87 @@ class ResilientTranscription(
         return (base shl shift).coerceAtMost(MAX_BACKOFF_MS)
     }
 
-    /** Pieces of at most [maxMs], cut at the quietest 200 ms window within 3 s of the mark. */
-    private fun splitAtQuiet(audio: PcmAudio, maxMs: Int): List<PcmAudio> {
-        val rate = audio.sampleRate
-        val maxSamples = max(1, rate * maxMs / 1000)
-        if (audio.samples.size <= maxSamples) return listOf(audio)
-        val window = max(1, rate / 5)
-        val out = mutableListOf<PcmAudio>()
-        var start = 0
-        while (start < audio.samples.size) {
-            var end = min(start + maxSamples, audio.samples.size)
-            if (end < audio.samples.size) {
-                val lo = max(start + rate * 5, end - rate * 3)
-                val hi = min(audio.samples.size - window, end + rate * 3)
+    private fun partMs(audio: PcmAudio, piece: Piece): Long =
+        (piece.toFrame - piece.fromFrame).toLong() * 1000L / audio.sampleRate
+
+    private fun slice(audio: PcmAudio, fromFrame: Int, toFrame: Int): PcmAudio {
+        val channels = audio.channels
+        return PcmAudio(
+            audio.samples.copyOfRange(fromFrame * channels, toFrame * channels),
+            audio.sampleRate,
+            channels,
+        )
+    }
+
+    /**
+     * Cuts frames [from]..[to] into pieces of at most [maxMs], each cut at the quietest
+     * 200 ms window within 3 s of the mark. Returns frame boundaries, [from] first and [to]
+     * last.
+     */
+    private fun cutFrames(audio: PcmAudio, from: Int, to: Int, maxMs: Int): IntArray {
+        val frames = to - from
+        val perPiece = min(
+            max(1L, audio.sampleRate.toLong() * maxMs.toLong() / 1000L),
+            Int.MAX_VALUE.toLong(),
+        ).toInt()
+        if (frames <= perPiece) return intArrayOf(from, to)
+
+        val rate = audio.sampleRate.toLong()
+        val channels = audio.channels.toLong()
+        val windowFrames = max(1L, rate / 5)
+        val windowSamples = (windowFrames * channels).toInt()
+        val fiveSeconds = rate * 5
+        val threeSeconds = rate * 3
+        val stepFrames = max(1L, rate / 10)
+        val out = mutableListOf(from)
+        var start = from.toLong()
+        val endFrame = to.toLong()
+        while (start < endFrame) {
+            var end = min(endFrame, start + perPiece)
+            if (end < endFrame) {
+                val lo = max(start + fiveSeconds, end - threeSeconds)
+                val hi = min(endFrame - windowFrames, end + threeSeconds)
                 var best = end
                 var bestRms = Double.MAX_VALUE
                 var p = lo
                 while (p <= hi) {
-                    val level = PcmAudio.rms(audio.samples, p, window)
+                    val level = PcmAudio.rms(audio.samples, (p * channels).toInt(), windowSamples)
                     if (level < bestRms) {
                         bestRms = level
                         best = p
                     }
-                    p += max(1, rate / 10)
+                    p += stepFrames
                 }
                 end = best
             }
-            if (end > start) out += PcmAudio(audio.samples.copyOfRange(start, end), rate, audio.channels)
+            if (end <= start) end = min(endFrame, start + perPiece)
+            out += end.toInt()
             start = end
         }
-        return out.ifEmpty { listOf(audio) }
+        return out.toIntArray()
+    }
+
+    /** A WAV piece stays below the 25 MB services accept, with room for a quiet-point cut. */
+    private fun effectiveMaxChunkMs(audio: PcmAudio): Int {
+        val bytesPerSecond = audio.sampleRate.toLong() * audio.channels * 2L
+        val budgetMs = ((MAX_WAV_BYTES - PcmAudio.WAV_HEADER_SIZE) * 1000L / bytesPerSecond)
+            .coerceAtLeast(MIN_SPLIT_MS.toLong())
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        return min(maxChunkMs, budgetMs)
     }
 
     companion object {
-        const val DEFAULT_CHUNK_MS = 25_000
+        /** Ten minutes: a 20-minute 16 kHz WAV is two requests of about 19 MB each. */
+        const val DEFAULT_CHUNK_MS = 10 * 60 * 1000
 
         /** The shortest piece worth cutting further when a service calls it too long. */
         const val MIN_SPLIT_MS = 2_000
 
         const val PROMPT_CHARS = ChunkedTranscription.PROMPT_CHARS
+
+        /** Under the 25 MB most services accept, leaving room for the cut's 3 s search. */
+        private const val MAX_WAV_BYTES = 24_000_000
 
         private const val MAX_RATE_LIMIT_RETRIES = 8
         private const val MAX_SERVER_RETRIES = 3

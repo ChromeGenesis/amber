@@ -36,6 +36,11 @@ data class ServerProvider(
      * unknown.
      */
     val streamsChat: Boolean = false,
+    /**
+     * Its speech endpoint takes Ogg Opus (Groq does; OpenAI and Amber's older lists do not).
+     * Audio then goes up as a fraction of the WAV, so long recordings take far less bandwidth.
+     */
+    val takesOpus: Boolean = false,
     /** How its chat endpoint is spoken to: the OpenAI dialect, or Anthropic's own Messages API. */
     val chat: ChatDialect = ChatDialect.OPENAI,
     /**
@@ -104,6 +109,7 @@ object ServerProviders {
         ),
         fixedAddress = true,
         streamsChat = true,
+        takesOpus = true,
         keyPage = "https://console.groq.com/keys",
     )
 

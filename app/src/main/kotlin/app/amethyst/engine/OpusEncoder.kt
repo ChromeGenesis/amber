@@ -15,9 +15,10 @@ import app.amethyst.core.audio.PcmAudio
 import java.io.File
 
 /**
- * Ogg Opus for an Amber server that takes it: Android's own Opus encoder (MediaCodec) and Ogg
- * muxer (MediaMuxer), both there from Android 10. Mono, 24 kbit/s, the encoder's 20 ms frames -
- * about a seventh to a tenth of the WAV with the Ogg framing, and whisper hears no difference.
+ * Ogg Opus for Groq and an Amber server that takes it: Android's own Opus encoder (MediaCodec)
+ * and Ogg muxer (MediaMuxer), both there from Android 10. Mono, 24 kbit/s, the encoder's 20 ms
+ * frames - about a seventh to a tenth of the WAV with the Ogg framing, and whisper hears no
+ * difference.
  *
  * Null whenever it cannot - Android 9, the main thread, an encoder that fails, output that is
  * not Ogg Opus - and the WAV goes up as always. MediaMuxer writes only to a file: the recording

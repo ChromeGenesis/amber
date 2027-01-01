@@ -1,0 +1,2 @@
+- Lange Aufnahmen im Griff: Eine Stunde Sprache geht in wenigen Zehn-Minuten-Stücken hoch, die an Sprechpausen geschnitten und nie gekürzt werden; ein Stück, das dem Dienst zu groß ist, wird halbiert und erneut versucht.
+- Kleinere Uploads zu Groq: Aufnahmen gehen als Ogg Opus hoch (etwa ein Zehntel von WAV), sodass eine 20-minütige oder längere Datei leicht unter das 25-MB-Limit passt.

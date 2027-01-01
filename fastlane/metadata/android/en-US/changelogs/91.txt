@@ -1,0 +1,2 @@
+- Long recordings handled: an hour of speech goes up in a handful of ten-minute pieces cut at pauses, never stripped, and a piece the service finds too large is halved and retried.
+- Smaller uploads to Groq: recordings go up as Ogg Opus (about a tenth of the size of WAV), so a 20-minute or longer file fits easily under the 25 MB limit.

@@ -5,6 +5,7 @@ import app.amethyst.core.audio.PcmAudio
 import app.amethyst.core.audio.WaveformPeaks
 import app.amethyst.core.insert.InputTarget
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +120,7 @@ class DictationStore(
             mutex.withLock {
                 val id = UUID.randomUUID().toString()
                 val name = "$id.wav"
-                File(dir, name).writeBytes(audio.toWav())
+                FileOutputStream(File(dir, name)).use(audio::writeWav)
                 val entry = DictationEntry(
                     id = id,
                     createdAt = System.currentTimeMillis(),
