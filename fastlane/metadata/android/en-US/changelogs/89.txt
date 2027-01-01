@@ -1,0 +1,1 @@
+- Import progress: importing audio now shows a dialog with the stage (decoding, transcribing, cleaning), a progress bar, and cancel. When it finishes, one tap opens the transcript in History.

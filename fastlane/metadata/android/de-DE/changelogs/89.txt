@@ -1,0 +1,1 @@
+- Importfortschritt: Beim Audio-Import zeigt jetzt ein Dialog die Phase (Dekodieren, Transkribieren, Bereinigen), einen Fortschrittsbalken und Abbrechen. Nach dem Abschluss öffnet ein Tippen das Transkript im Verlauf.
