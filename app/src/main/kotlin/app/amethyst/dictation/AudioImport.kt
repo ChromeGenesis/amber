@@ -6,16 +6,18 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import app.amethyst.Graph
 import app.amethyst.R
 import app.amethyst.Texts
 import app.amethyst.core.audio.PcmAudio
-import app.amethyst.core.engine.ChunkedTranscription
 import app.amethyst.core.engine.CleanupRouting
 import app.amethyst.core.engine.EngineKind
 import app.amethyst.core.engine.OpenAiCompatibleEngine
+import app.amethyst.core.engine.ResilientTranscription
 import app.amethyst.core.engine.TranscribeOptions
+import app.amethyst.core.engine.WaitProgress
 import app.amethyst.core.settings.AmethystSettings
 import app.amethyst.core.settings.EngineConfig
 import app.amethyst.core.settings.LanguageList
@@ -31,32 +33,15 @@ import java.nio.ByteOrder
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.MutableStateFlow
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.amethyst.ui.Hint
-import app.amethyst.ui.theme.AmberPalette
-import app.amethyst.ui.theme.AmberShapes
 
 /**
  * An externally recorded audio file becomes a dictation like any other: decoded to 16 kHz
@@ -64,47 +49,89 @@ import app.amethyst.ui.theme.AmberShapes
  * playable afterwards), then transcribed with the active engine, cleaned up the same way,
  * and left in History with its text for copying or re-inserting.
  *
- * A server engine gets the audio in pieces of at most 25 seconds, cut at the quietest point
- * nearby, through [ChunkedTranscription]: a long file cannot run into a provider's size or
- * timeout limits, and no piece waits for the 30-second window a whole-file upload would hit
- * at once. A local engine gets the whole file: Whisper slides its own windows over it and
- * Parakeet reads it whole.
+ * A server engine gets the audio in pieces cut at quiet points through
+ * [ResilientTranscription]: a long file cannot run into a provider's size or timeout limits,
+ * and a failed piece is retried or cut smaller instead of sending the whole recording, which
+ * would be too large for one request. A local engine gets the whole file: Whisper slides its
+ * own windows over it and Parakeet reads it whole.
+ *
+ * The progress is shown on the floating bubble ([AudioImportState]), so it stays visible when
+ * the user leaves Amber; the History entry is there either way.
  */
-/** What an import is doing right now, for the progress dialog: one import at a time. */
 object AudioImportState {
 
     enum class Stage { DECODING, TRANSCRIBING, CLEANING }
 
     sealed interface Phase {
-        data class Working(val stage: Stage, val fraction: Float?, val fileName: String?) : Phase
+        data class Working(val stage: Stage, val fileName: String?, val work: WaitProgress? = null) : Phase
         data class Done(val fileName: String?) : Phase
         data class Failed(val message: String) : Phase
+        data class Queued(val message: String) : Phase
     }
 
     val phase = MutableStateFlow<Phase?>(null)
 
     private var job: Job? = null
+    private var clearJob: Job? = null
+
+    /** Each import gets an id, so a cancelled one can never clear the state of the next. */
+    @Volatile
+    private var run = 0
 
     /** Starts an import on the graph's scope; a running import is cancelled first. */
     fun start(graph: Graph, context: Context, uri: Uri) {
+        val app = context.applicationContext
+        val id = ++run
         job?.cancel()
-        phase.value = Phase.Working(Stage.DECODING, null, AudioImporter.displayName(context, uri))
-        job = graph.appScope.launch { AudioImporter.import(graph, context, uri) }
+        clearJob?.cancel()
+        phase.value = Phase.Working(Stage.DECODING, AudioImporter.displayName(app, uri))
+        job = graph.appScope.launch { AudioImporter.import(graph, app, uri, id) }
     }
 
     fun cancel() {
+        run++
+        clearJob?.cancel()
         job?.cancel()
         phase.value = null
     }
 
     fun dismiss() {
+        run++
+        clearJob?.cancel()
         phase.value = null
     }
+
+    /** A stage began or changed its ring; the bubble picks the new WaitProgress up from here. */
+    fun working(id: Int, stage: Stage, fileName: String?, work: WaitProgress?) {
+        if (id != run) return
+        clearJob?.cancel()
+        phase.value = Phase.Working(stage, fileName, work)
+    }
+
+    /** Shows a finished, queued or failed import for a moment, then lets the bubble rest. */
+    fun finish(graph: Graph, id: Int, terminal: Phase) {
+        if (id != run) return
+        clearJob?.cancel()
+        phase.value = terminal
+        clearJob = graph.appScope.launch {
+            delay(TERMINAL_DISPLAY_MS)
+            if (id == run && phase.value == terminal) phase.value = null
+        }
+    }
+
+    fun clear(id: Int) {
+        if (id != run) return
+        clearJob?.cancel()
+        phase.value = null
+    }
+
+    /** Long enough to see the tick or the shake and the toast, short enough not to linger. */
+    private const val TERMINAL_DISPLAY_MS = 3_500L
 }
 
 object AudioImporter {
 
-    /** The name the user picked the file by, for the progress dialog. */
+    /** The name the user picked the file by. */
     fun displayName(context: Context, uri: Uri): String? {
         val cursor = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -113,30 +140,35 @@ object AudioImporter {
     }
 
     /** Decodes, stores and transcribes the audio at [uri]; null where nothing usable came of it. */
-    suspend fun import(graph: Graph, context: Context, uri: Uri): DictationEntry? = withContext(Dispatchers.IO) {
+    suspend fun import(graph: Graph, context: Context, uri: Uri, id: Int): DictationEntry? = withContext(Dispatchers.IO) {
         val name = displayName(context, uri)
         var created: DictationEntry? = null
         try {
+            val wait = WaitProgress(SystemClock::elapsedRealtime)
+            wait.plan(WaitProgress.Step.DECODE to DECODE_ESTIMATE_MS)
+            wait.report(WaitProgress.Step.DECODE, 0f, upTo = DECODE_SHARE)
+            AudioImportState.working(id, AudioImportState.Stage.DECODING, name, wait)
             val audio = decode(context, uri) { fraction ->
-                AudioImportState.phase.value = AudioImportState.Phase.Working(AudioImportState.Stage.DECODING, fraction, name)
+                if (fraction != null) wait.report(WaitProgress.Step.DECODE, fraction * DECODE_SHARE)
             } ?: run {
-                AudioImportState.phase.value = AudioImportState.Phase.Failed(context.getString(R.string.import_decode_failed))
+                AudioImportState.finish(graph, id, AudioImportState.Phase.Failed(context.getString(R.string.import_decode_failed)))
                 return@withContext null
             }
             if (audio.samples.isEmpty()) {
-                AudioImportState.phase.value = AudioImportState.Phase.Failed(context.getString(R.string.import_decode_failed))
+                AudioImportState.finish(graph, id, AudioImportState.Phase.Failed(context.getString(R.string.import_decode_failed)))
                 return@withContext null
             }
+            wait.report(WaitProgress.Step.DECODE, DECODE_SHARE)
             val settings = graph.loadedSettings.filterNotNull().first()
             val config = settings.engines.firstOrNull { it.id == settings.activeEngineId } ?: settings.engines.firstOrNull()
             val entry = graph.dictationStore.add(audio, config?.id, config?.modelId, target = null)
             created = entry
             graph.dictationStore.markTranscribing(entry.id)
-            transcribe(graph, context, entry, audio, settings, config, name)
+            transcribe(graph, context, id, entry, audio, settings, config, name, wait)
             entry
         } catch (e: CancellationException) {
             created?.let { graph.dictationStore.markFailed(it.id, context.getString(R.string.import_cancelled)) }
-            AudioImportState.phase.value = null
+            AudioImportState.clear(id)
             throw e
         }
     }
@@ -144,43 +176,76 @@ object AudioImporter {
     private suspend fun transcribe(
         graph: Graph,
         context: Context,
+        id: Int,
         entry: DictationEntry,
         audio: PcmAudio,
         settings: AmethystSettings,
         config: EngineConfig?,
         fileName: String?,
+        wait: WaitProgress,
     ) {
         if (config == null) {
             val message = context.getString(R.string.queue_no_server)
             graph.dictationStore.markFailed(entry.id, message)
-            AudioImportState.phase.value = AudioImportState.Phase.Failed(message)
+            AudioImportState.finish(graph, id, AudioImportState.Phase.Failed(message))
             return
         }
         val engine = graph.engineFactory.create(config).getOrElse { error ->
             val message = Texts.failure(context, error)
             graph.dictationStore.markFailed(entry.id, message)
-            AudioImportState.phase.value = AudioImportState.Phase.Failed(message)
+            AudioImportState.finish(graph, id, AudioImportState.Phase.Failed(message))
             return
         }
         try {
+            val caps = engine.capabilities
+            val server = engine is OpenAiCompatibleEngine
+            val engineKey = "${config.id}/${config.modelId}"
+            val recognizeMs = graph.recognitionEstimate.expectedMs(
+                engineKey,
+                audio.durationMs,
+                caps.typicalRate,
+                caps.overheadMs,
+            )
+            val uploadMs = if (server) {
+                graph.recognitionEstimate.expectedMs("upload/$engineKey", audio.durationMs, UPLOAD_RATE, 0L)
+            } else {
+                0L
+            }
+            val cleanupMs = expectedCleanupMs(
+                graph,
+                settings,
+                (audio.durationMs * CHARS_PER_AUDIO_MS).toLong(),
+            )
+            wait.plan(
+                *listOfNotNull(
+                    (WaitProgress.Step.UPLOAD to uploadMs).takeIf { server },
+                    WaitProgress.Step.RECOGNIZE to recognizeMs,
+                    cleanupMs?.let { WaitProgress.Step.CLEANUP to it },
+                ).toTypedArray(),
+            )
+            AudioImportState.working(id, AudioImportState.Stage.TRANSCRIBING, fileName, wait)
             val options = TranscribeOptions(
                 languageTag = LanguageList.forDictation(config),
                 vocabularyHint = PersonalDictionary.hint(settings.personalDictionary),
+                onUpload = if (server) {
+                    { sent, total ->
+                        if (total > 0) wait.report(WaitProgress.Step.UPLOAD, sent.toFloat() / total)
+                        if (total in 1..sent) wait.begin(WaitProgress.Step.RECOGNIZE)
+                    }
+                } else {
+                    null
+                },
             )
-            AudioImportState.phase.value = AudioImportState.Phase.Working(AudioImportState.Stage.TRANSCRIBING, null, fileName)
-            val result = if (engine is OpenAiCompatibleEngine) {
-                val parts = splitAtQuiet(audio)
-                val chunked = ChunkedTranscription(engine, options, CoroutineScope(Dispatchers.IO + SupervisorJob()))
-                chunked.onChunkDone = { pendingMs ->
-                    val total = audio.durationMs
-                    AudioImportState.phase.value = AudioImportState.Phase.Working(
-                        AudioImportState.Stage.TRANSCRIBING,
-                        if (total > 0) (1f - pendingMs.toFloat() / total).coerceIn(0f, 1f) else null,
-                        fileName,
-                    )
+            val result = if (server) {
+                ResilientTranscription(engine, options).transcribe(audio) { doneMs, totalMs ->
+                    if (totalMs > 0) {
+                        wait.report(
+                            WaitProgress.Step.RECOGNIZE,
+                            (doneMs.toFloat() / totalMs).coerceIn(0f, 1f),
+                            upTo = 1f,
+                        )
+                    }
                 }
-                parts.dropLast(1).forEach(chunked::submit)
-                chunked.finish(parts.lastOrNull(), audio)
             } else {
                 engine.transcribe(audio, options)
             }
@@ -188,23 +253,23 @@ object AudioImporter {
             if (failure != null) {
                 val message = Texts.failure(context, failure)
                 if (graph.dictationQueue.isRetryable(failure) && config.kind == EngineKind.OPENAI_COMPATIBLE) {
-                    // The queue retries in the background; the dialog closes and History shows waiting.
+                    // The queue retries in the background, with the durable entry in History.
                     graph.dictationStore.markPending(entry.id, message)
                     graph.dictationQueue.schedule()
-                    AudioImportState.phase.value = null
+                    AudioImportState.finish(graph, id, AudioImportState.Phase.Queued(context.getString(R.string.queue_saved)))
                 } else {
                     graph.dictationStore.markFailed(entry.id, message)
-                    AudioImportState.phase.value = AudioImportState.Phase.Failed(message)
+                    AudioImportState.finish(graph, id, AudioImportState.Phase.Failed(message))
                     QueueNotifier.failed(context, message)
                 }
                 return
             }
             val transcript = result.getOrThrow()
-            AudioImportState.phase.value = AudioImportState.Phase.Working(AudioImportState.Stage.CLEANING, null, fileName)
-            val cleaned = clean(graph, transcript.text, settings)
+            AudioImportState.working(id, AudioImportState.Stage.CLEANING, fileName, wait)
+            val cleaned = clean(graph, transcript.text, settings, wait)
             val text = PersonalDictionary.apply(cleaned, settings.personalDictionary)
             graph.dictationStore.markDone(entry.id, text, transcript.text, inserted = false, copied = false)
-            AudioImportState.phase.value = AudioImportState.Phase.Done(fileName)
+            AudioImportState.finish(graph, id, AudioImportState.Phase.Done(fileName))
             QueueNotifier.ready(context, text, copied = false)
         } catch (e: CancellationException) {
             throw e
@@ -212,18 +277,35 @@ object AudioImporter {
             // Never strand the entry in TRANSCRIBING (see DictationQueue for the queue's twin).
             val message = e.message ?: e.javaClass.simpleName
             graph.dictationStore.markFailed(entry.id, message)
-            AudioImportState.phase.value = AudioImportState.Phase.Failed(message)
+            AudioImportState.finish(graph, id, AudioImportState.Phase.Failed(message))
         } finally {
             engine.close()
         }
     }
 
-    /** The same cleanup the queue runs, without the bubble and its progress ring. */
-    private suspend fun clean(graph: Graph, raw: String, settings: AmethystSettings): String {
+    /** What the cleanup of [chars] characters is expected to take here, or null when none is chosen. */
+    private fun expectedCleanupMs(graph: Graph, settings: AmethystSettings, chars: Long): Long? {
+        val choice = CleanupRouting.decide(settings, null, null) { graph.secretStore.has(it) }.choice ?: return null
+        val key = "cleanup/${choice.engineId}/${choice.model}"
+        return graph.recognitionEstimate.expectedMs(key, chars, CLEANUP_RATE, CLEANUP_OVERHEAD_MS)
+    }
+
+    /** The same cleanup the queue runs, with its progress on the import's ring instead of the bubble's. */
+    private suspend fun clean(
+        graph: Graph,
+        raw: String,
+        settings: AmethystSettings,
+        wait: WaitProgress,
+    ): String {
         Snippets.expand(raw, settings.snippets)?.let { return it }
         val decision = CleanupRouting.decide(settings, null, null) { graph.secretStore.has(it) }
         val choice = decision.choice ?: return raw
         val cleanup = graph.engineFactory.cleanupFor(choice, settings) ?: return raw
+        val chars = raw.length.toLong()
+        val key = "cleanup/${choice.engineId}/${choice.model}"
+        wait.plan(
+            WaitProgress.Step.CLEANUP to graph.recognitionEstimate.expectedMs(key, chars, CLEANUP_RATE, CLEANUP_OVERHEAD_MS),
+        )
         val result = withTimeoutOrNull(ChatCleanup.timeoutMs(raw.length)) {
             cleanup.clean(
                 raw,
@@ -233,41 +315,9 @@ object AudioImporter {
                 language = LanguageGuess.forDictation(raw, null, null),
                 dictionary = settings.personalDictionary,
                 level = settings.cleanupLevel,
-            )
+            ) { done -> wait.report(WaitProgress.Step.CLEANUP, done) }
         }
         return result?.getOrNull()?.text ?: raw
-    }
-
-    /** Pieces of at most 25 s, cut at the quietest 200 ms window within 3 s of the mark. */
-    private fun splitAtQuiet(audio: PcmAudio, maxMs: Int = 25_000): List<PcmAudio> {
-        val rate = audio.sampleRate
-        val maxSamples = rate * maxMs / 1000
-        if (audio.samples.size <= maxSamples) return listOf(audio)
-        val window = max(1, rate / 5)
-        val out = mutableListOf<PcmAudio>()
-        var start = 0
-        while (start < audio.samples.size) {
-            var end = min(start + maxSamples, audio.samples.size)
-            if (end < audio.samples.size) {
-                val lo = max(start + rate * 5, end - rate * 3)
-                val hi = min(audio.samples.size - window, end + rate * 3)
-                var best = end
-                var bestRms = Double.MAX_VALUE
-                var p = lo
-                while (p <= hi) {
-                    val level = PcmAudio.rms(audio.samples, p, window)
-                    if (level < bestRms) {
-                        bestRms = level
-                        best = p
-                    }
-                    p += max(1, rate / 10)
-                }
-                end = best
-            }
-            if (end > start) out += PcmAudio(audio.samples.copyOfRange(start, end), rate, audio.channels)
-            start = end
-        }
-        return out.ifEmpty { listOf(audio) }
     }
 
     /** Any audio the platform can decode becomes 16 kHz mono PCM; null where it cannot. */
@@ -385,66 +435,19 @@ object AudioImporter {
         }
     }
 
-/** What the import is doing, over whatever screen is up: stage, progress, and a way out. */
-@Composable
-fun ImportProgressDialog(onOpenHistory: () -> Unit) {
-    val phase by AudioImportState.phase.collectAsStateWithLifecycle()
-    val current = phase ?: return
-    AlertDialog(
-        onDismissRequest = { if (current !is AudioImportState.Phase.Working) AudioImportState.dismiss() },
-        containerColor = AmberPalette.Surface,
-        shape = AmberShapes.Card,
-        title = { Text(stringResource(R.string.history_import), color = AmberPalette.Text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                when (current) {
-                    is AudioImportState.Phase.Working -> {
-                        Text(
-                            stringResource(
-                                when (current.stage) {
-                                    AudioImportState.Stage.DECODING -> R.string.import_stage_decoding
-                                    AudioImportState.Stage.TRANSCRIBING -> R.string.history_transcribing
-                                    AudioImportState.Stage.CLEANING -> R.string.import_stage_cleaning
-                                },
-                            ),
-                            color = AmberPalette.Text,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
-                        )
-                        if (!current.fileName.isNullOrBlank()) Hint(current.fileName)
-                        val fraction = current.fraction
-                        if (fraction != null) {
-                            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                    is AudioImportState.Phase.Done -> {
-                        Text(stringResource(R.string.import_done_text), color = AmberPalette.Text, style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
-                        if (!current.fileName.isNullOrBlank()) Hint(current.fileName)
-                    }
-                    is AudioImportState.Phase.Failed -> Hint(current.message, AmberPalette.Error)
-                }
-            }
-        },
-        confirmButton = {
-            when (current) {
-                is AudioImportState.Phase.Done -> TextButton(onClick = {
-                    AudioImportState.dismiss()
-                    onOpenHistory()
-                }) { Text(stringResource(R.string.import_view_history), color = AmberPalette.Primary) }
-                is AudioImportState.Phase.Failed -> TextButton(onClick = { AudioImportState.dismiss() }) {
-                    Text(stringResource(R.string.cancel), color = AmberPalette.Muted)
-                }
-                is AudioImportState.Phase.Working -> TextButton(onClick = { AudioImportState.cancel() }) {
-                    Text(stringResource(R.string.cancel), color = AmberPalette.Error)
-                }
-            }
-        },
-        dismissButton = if (current is AudioImportState.Phase.Done) {
-            { TextButton(onClick = { AudioImportState.dismiss() }) { Text(stringResource(R.string.import_close), color = AmberPalette.Muted) } }
-        } else {
-            null
-        },
-    )
-}
+    /** Decoding is mostly fixed cost; the clock creeps if the container gives no duration. */
+    private const val DECODE_ESTIMATE_MS = 3_000L
+
+    /** Decoding takes this share of the ring, leaving the rest for upload, recognition and cleanup. */
+    private const val DECODE_SHARE = 0.08f
+
+    /** About how many characters a millisecond of speech becomes - 15 a second - for planning the cleanup. */
+    private const val CHARS_PER_AUDIO_MS = 0.015
+
+    /** Upload milliseconds per millisecond of audio before this phone taught better: WAV at about 5 Mbit/s. */
+    private const val UPLOAD_RATE = 0.05
+
+    /** A cleanup's milliseconds per character, and its fixed cost, before this phone taught better. */
+    private const val CLEANUP_RATE = 8.0
+    private const val CLEANUP_OVERHEAD_MS = 500L
 }

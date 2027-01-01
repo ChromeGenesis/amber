@@ -32,7 +32,9 @@ import app.amethyst.core.bubble.QuickSlot
 import app.amethyst.core.bubble.SafeArea
 import app.amethyst.core.bubble.Screen
 import app.amethyst.core.bubble.Box
+import app.amethyst.core.engine.WaitProgress
 import app.amethyst.core.settings.BubbleSettings
+import app.amethyst.dictation.AudioImportState
 import app.amethyst.dictation.DictationState
 import kotlin.math.roundToInt
 
@@ -119,6 +121,17 @@ class BubbleController(
     private var textFieldFocused = false
     private var locked = false
     private var dictating = false
+
+    /** What the bubble draws for the dictation side, kept while an import takes the visual over. */
+    private var dictationVisual: BubbleVisual = BubbleVisual.IDLE
+    private var dictationWork: WaitProgress? = null
+
+    /** The import being shown; null when none runs or its result has rested. */
+    private var importPhase: AudioImportState.Phase? = null
+    private var importWork: WaitProgress? = null
+
+    /** An import is on screen, so the bubble stays visible and its touches are left alone. */
+    private val importing: Boolean get() = importPhase != null
 
     /** The app in front, as far as the service can tell; the bubble stays out of hidden ones. */
     private var currentApp: String? = null
@@ -557,7 +570,15 @@ class BubbleController(
     }
 
     private fun wantsVisible(): Boolean =
-        BubbleVisibility.wanted(dictating, currentApp, settings, textFieldFocused, commandsOn, locked)
+        BubbleVisibility.wanted(
+            dictating,
+            currentApp,
+            settings,
+            textFieldFocused,
+            commandsOn,
+            locked,
+            importing = importing,
+        )
 
     /** The run in progress is a voice command; see [BubbleView.command]. */
     fun setCommand(on: Boolean) {
@@ -647,8 +668,7 @@ class BubbleController(
     fun render(state: DictationState) {
         // Stays up for the whole dictation and its result, even if the field loses focus.
         dictating = state != DictationState.Idle
-        applyVisibility(immediate = false)
-        view.visual = when (state) {
+        dictationVisual = when (state) {
             DictationState.Idle -> BubbleVisual.IDLE
             DictationState.Starting -> BubbleVisual.LISTENING
             is DictationState.Listening -> if (state.paused) BubbleVisual.PAUSED else BubbleVisual.LISTENING
@@ -658,16 +678,17 @@ class BubbleController(
             is DictationState.Queued -> BubbleVisual.DONE
             is DictationState.Failed -> BubbleVisual.FAILED
         }
-        // Fully there while it works, back to the chosen opacity at rest.
-        if (shown) view.settleAlpha()
+        // Kept for the Done state's closing ring, as before.
+        if (state is DictationState.Transcribing) dictationWork = state.progress
+        applyVisibility(immediate = false)
+        paintVisual()
         if (state is DictationState.Listening) {
             view.amplitude = state.amplitude
             sparkView.amplitude = state.amplitude
         }
         view.limitLeft = (state as? DictationState.Listening)?.limitLeft
-        if (state is DictationState.Transcribing) view.work = state.progress
-        // Paused, the fire throws no sparks.
-        val listening = state is DictationState.Listening && !state.paused
+        // Paused, the fire throws no sparks; an import takes the visual over and leaves the sparks off.
+        val listening = state is DictationState.Listening && !state.paused && !importing
         if (listening) showSparks()
         sparkView.listening = listening
         if (state is DictationState.Failed) sparkView.extinguish()
@@ -676,6 +697,55 @@ class BubbleController(
             is DictationState.Failed -> haptic(Haptics.Kind.REJECT)
             else -> Unit
         }
+    }
+
+    /** An imported recording's progress, result or failure on the bubble; null returns to dictation. */
+    fun renderImport(phase: AudioImportState.Phase?) {
+        importPhase = phase
+        if (phase is AudioImportState.Phase.Working) {
+            phase.work?.let { importWork = it }
+            if (phase.work == null && phase.stage == AudioImportState.Stage.DECODING) importWork = null
+        }
+        if (phase != null) {
+            closeMenu(animated = false)
+            sparkView.listening = false
+        }
+        applyVisibility(immediate = false)
+        paintVisual()
+        when (phase) {
+            is AudioImportState.Phase.Done, is AudioImportState.Phase.Queued -> haptic(Haptics.Kind.CONFIRM)
+            is AudioImportState.Phase.Failed -> {
+                sparkView.extinguish()
+                haptic(Haptics.Kind.REJECT)
+            }
+            else -> Unit
+        }
+    }
+
+    /** Picks what the bubble shows now: an import wins over the dictation side while it is up. */
+    private fun paintVisual() {
+        val phase = importPhase
+        when (phase) {
+            is AudioImportState.Phase.Working -> {
+                view.work = importWork
+                view.visual = BubbleVisual.TRANSCRIBING
+            }
+            is AudioImportState.Phase.Done, is AudioImportState.Phase.Queued -> {
+                view.work = importWork
+                view.visual = BubbleVisual.DONE
+            }
+            is AudioImportState.Phase.Failed -> {
+                view.work = importWork
+                view.visual = BubbleVisual.FAILED
+            }
+            null -> {
+                view.work = dictationWork
+                view.visual = dictationVisual
+            }
+        }
+        view.invalidate()
+        // Fully there while it works, back to the chosen opacity at rest.
+        if (shown) view.settleAlpha()
     }
 
     /**
@@ -749,6 +819,11 @@ class BubbleController(
                 BubbleGesture.Event.None -> Unit
 
                 is BubbleGesture.Event.Tap -> {
+                    // An import owns the bubble; a tap must not start a dictation behind it.
+                    if (importing) {
+                        gesture.tapDone(at, startedRecording = false)
+                        return
+                    }
                     // A keyboard that came or went while the finger was down was not followed.
                     moveTo(layoutParams, targetY())
                     haptic(Haptics.Kind.CLICK)
@@ -760,11 +835,12 @@ class BubbleController(
                 is BubbleGesture.Event.Drag -> {
                     if (event.started) {
                         view.release()
-                        mayHide = !dictating && currentApp.let { it != null && it != service.packageName }
+                        mayHide = !dictating && !importing && currentApp.let { it != null && it != service.packageName }
                         Log.i(
                             TAG,
                             "drag in ${DebugLog.redact(currentApp)}: " + when {
                                 mayHide -> "hide target shown"
+                                importing -> "no hide target, an import is running"
                                 dictating -> "no hide target, a dictation is running"
                                 else -> "no hide target, no other app in front"
                             },
@@ -802,7 +878,7 @@ class BubbleController(
 
                 BubbleGesture.Event.MenuOpen -> {
                     view.holdDone()
-                    openMenu(startX + layoutParams.width / 2f, startY + layoutParams.height / 2f)
+                    if (!importing) openMenu(startX + layoutParams.width / 2f, startY + layoutParams.height / 2f)
                 }
 
                 is BubbleGesture.Event.Menu -> {

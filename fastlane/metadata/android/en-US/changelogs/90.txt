@@ -1,0 +1,2 @@
+- Import progress on the bubble: importing audio shows decoding, recognition and cleanup on Amber's floating bubble, and the import keeps running when you leave Amber.
+- Long recordings fixed: server recognition now splits long files into smaller pieces, retries rate limits and temporary errors, and splits a piece the service finds too large instead of sending the whole recording. A 14-minute file no longer fails with "The recording was too long for this service."

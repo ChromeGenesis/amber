@@ -553,11 +553,8 @@ private fun AmethystScreens(
     val cleanupAccess = remember(graph, tester) { cleanupAccess { engineId -> open(Screen.EngineDetail(engineId)) } }
     val introductionCleanup = remember(graph, tester) { cleanupAccess(onOpenEngine = null) }
 
-    // Audio imported from anywhere (share sheet, Home, History) shows its progress here,
-    // over whatever screen is up; a finished import offers the way into History.
-    app.amethyst.dictation.AudioImporter.ImportProgressDialog(
-        onOpenHistory = { open(Screen.Page(SettingsPage.HISTORY)) },
-    )
+    // Audio imported from anywhere (share sheet, Home, History) shows its progress on the
+    // floating bubble, so it stays visible after leaving Amber.
 
     // Only for the introduction, and off the main thread: it loads the Whisper library to ask
     // about the CPU. Read once - memory and the CPU do not change.

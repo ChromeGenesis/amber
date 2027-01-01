@@ -18,8 +18,8 @@ android {
         applicationId = "app.amber"
         minSdk = 28
         targetSdk = 35
-        versionCode = 89
-        versionName = "0.37.10"
+        versionCode = 90
+        versionName = "0.37.11"
     }
 
 

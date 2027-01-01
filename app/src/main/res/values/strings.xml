@@ -85,11 +85,6 @@
     <string name="history_export_note">The report holds your dictated texts and the cleanup prompt. Copy or share it only where you want those texts to go.</string>
     <string name="history_import">Import audio</string>
     <string name="home_import_summary">Transcribe a recording from a file</string>
-    <string name="import_stage_decoding">Decoding audio\u2026</string>
-    <string name="import_stage_cleaning">Cleaning up\u2026</string>
-    <string name="import_done_text">The transcript is in History.</string>
-    <string name="import_view_history">View in History</string>
-    <string name="import_close">Close</string>
     <string name="import_cancelled">Cancelled</string>
     <string name="import_decode_failed">The audio file could not be read.</string>
 </resources>

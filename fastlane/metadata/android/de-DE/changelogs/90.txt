@@ -1,0 +1,2 @@
+- Importfortschritt auf der Blase: Beim Audio-Import zeigen Dekodieren, Erkennung und Bereinigung jetzt den Fortschritt auf Ambers schwebender Blase an; der Import läuft weiter, wenn du Amber verlässt.
+- Lange Aufnahmen behoben: Die Server-Erkennung teilt lange Dateien jetzt in kleinere Stücke, wiederholt Anfragen bei Ratenlimits und temporären Fehlern und teilt ein Stück, das dem Dienst zu groß ist, statt die ganze Aufnahme zu senden. Eine 14-Minuten-Datei scheitert nicht mehr an „Die Aufnahme war zu lang für diesen Dienst“.

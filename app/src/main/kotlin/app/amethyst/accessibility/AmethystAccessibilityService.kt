@@ -26,6 +26,7 @@ import app.amethyst.core.bubble.FieldPresence
 import app.amethyst.core.bubble.TextFieldKind
 import app.amethyst.core.commands.RunMode
 import app.amethyst.core.insert.InputTarget
+import app.amethyst.dictation.AudioImportState
 import app.amethyst.dictation.DictationState
 import app.amethyst.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -167,6 +168,18 @@ class AmethystAccessibilityService : AccessibilityService() {
 
         scope.launch {
             graph.dictation.state.collect { state -> bubble?.render(state) }
+        }
+        scope.launch {
+            AudioImportState.phase.collect { phase ->
+                bubble?.renderImport(phase)
+                when (phase) {
+                    is AudioImportState.Phase.Failed ->
+                        Toast.makeText(this@AmethystAccessibilityService, phase.message, Toast.LENGTH_LONG).show()
+                    is AudioImportState.Phase.Queued ->
+                        Toast.makeText(this@AmethystAccessibilityService, phase.message, Toast.LENGTH_LONG).show()
+                    else -> Unit
+                }
+            }
         }
         scope.launch {
             graph.dictation.state

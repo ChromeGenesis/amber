@@ -224,7 +224,23 @@ class OpenAiCompatibleEngine(
             in 500..599 -> Problem.ServiceDown(response.code)
             else -> Problem.ServerError(response.code, displayName)
         }
-        return SttFailure(problem, "HTTP ${response.code}: $snippet", response.code)
+        return SttFailure(
+            problem,
+            "HTTP ${response.code}: $snippet",
+            statusCode = response.code,
+            retryAfterMs = retryAfterMs(response),
+        )
+    }
+
+    /** The wait a service asked for in Retry-After: seconds (possibly fractional) or an HTTP date. */
+    private fun retryAfterMs(response: HttpResponse): Long? {
+        val raw = response.header("Retry-After")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        raw.toDoubleOrNull()?.let { return (it * 1000).toLong().coerceAtLeast(0L) }
+        val at = runCatching {
+            java.time.ZonedDateTime.parse(raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                .toInstant().toEpochMilli()
+        }.getOrNull() ?: return null
+        return (at - clock()).coerceAtLeast(0L)
     }
 
     private data class ParsedResponse(val text: String, val language: String?)

@@ -16,7 +16,7 @@ package app.amethyst.core.engine
  */
 class WaitProgress(private val clock: () -> Long) {
 
-    enum class Step { UPLOAD, RECOGNIZE, CLEANUP }
+    enum class Step { DECODE, UPLOAD, RECOGNIZE, CLEANUP }
 
     private class Part(val step: Step, val expectedMs: Long)
 

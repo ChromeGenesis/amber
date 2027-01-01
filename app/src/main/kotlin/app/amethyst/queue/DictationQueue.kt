@@ -18,7 +18,9 @@ import app.amethyst.R
 import app.amethyst.Texts
 import app.amethyst.core.engine.CleanupRouting
 import app.amethyst.core.engine.EngineKind
+import app.amethyst.core.engine.OpenAiCompatibleEngine
 import app.amethyst.core.engine.Problem
+import app.amethyst.core.engine.ResilientTranscription
 import app.amethyst.core.engine.Servers
 import app.amethyst.core.engine.SttFailure
 import app.amethyst.core.engine.TranscribeOptions
@@ -139,13 +141,16 @@ class DictationQueue(
             return@withContext Outcome.Permanent(Texts.failure(context, error))
         }
         try {
-            val result = engine.transcribe(
-                audio,
-                TranscribeOptions(
-                    languageTag = LanguageList.forDictation(config),
-                    vocabularyHint = PersonalDictionary.hint(settings.personalDictionary),
-                ),
+            val options = TranscribeOptions(
+                languageTag = LanguageList.forDictation(config),
+                vocabularyHint = PersonalDictionary.hint(settings.personalDictionary),
             )
+            // A long recording can be larger than one server request takes: pieces, never the whole file.
+            val result = if (engine is OpenAiCompatibleEngine) {
+                ResilientTranscription(engine, options).transcribe(audio)
+            } else {
+                engine.transcribe(audio, options)
+            }
             val failure = result.exceptionOrNull()
             if (failure != null) {
                 val message = Texts.failure(context, failure)

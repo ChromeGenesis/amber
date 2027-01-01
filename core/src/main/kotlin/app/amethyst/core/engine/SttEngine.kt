@@ -97,6 +97,8 @@ class SttFailure(
     cause: Throwable? = null,
     /** Something the user can do about it, so the UI can offer a button instead of prose. */
     val remedy: Remedy? = null,
+    /** How long the service asked to wait (Retry-After), when it said so. */
+    val retryAfterMs: Long? = null,
 ) : Exception("$problem ($technical)", cause) {
 
     /** The audio reached the engine and it found no speech - a working round trip. */

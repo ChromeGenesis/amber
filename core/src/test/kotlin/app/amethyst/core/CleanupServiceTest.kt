@@ -6,6 +6,7 @@ import app.amethyst.core.engine.ModelList
 import app.amethyst.core.engine.ServerModels
 import app.amethyst.core.engine.ConfigIssue
 import app.amethyst.core.engine.EnginePresets
+import app.amethyst.core.engine.ListedModel
 import app.amethyst.core.engine.EnginePresets.ModelChoice
 import app.amethyst.core.engine.ServerProviders
 import app.amethyst.core.engine.Servers
@@ -150,7 +151,17 @@ class CleanupServiceTest {
         val address = " http://192.168.1.20:11434/v1 "
         val own = "http://192.168.1.20:11434/v1"
         assertEquals(ServiceAnswer.NoCleanupModel, CleanupService.answer(address, ModelList.Amber(amberPc.copy(cleanup = emptyList()))))
-        assertEquals(ServiceAnswer.Pick(own, listOf("llama3.2", "qwen3:4b")), CleanupService.answer(address, ModelList.Plain(listOf("llama3.2", "qwen3:4b"))))
+        assertEquals(
+            ServiceAnswer.Pick(
+                own,
+                listOf("llama3.2", "qwen3:4b"),
+                mapOf(
+                    "llama3.2" to ListedModel("llama3.2"),
+                    "qwen3:4b" to ListedModel("qwen3:4b"),
+                ),
+            ),
+            CleanupService.answer(address, ModelList.Plain(listOf("llama3.2", "qwen3:4b"))),
+        )
         assertEquals(ServiceAnswer.Type(own, answered = true), CleanupService.answer(address, ModelList.Plain(emptyList())))
         assertEquals(ServiceAnswer.Type(own, answered = false), CleanupService.answer(address, ModelList.Failed("HTTP 401")))
     }
