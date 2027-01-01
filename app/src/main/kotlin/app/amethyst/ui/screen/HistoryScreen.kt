@@ -104,7 +104,7 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
     var removeAudioId by remember { mutableStateOf<String?>(null) }
     var showExport by remember { mutableStateOf(false) }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch { AudioImporter.import(graph, context, uri) }
+        if (uri != null) app.amethyst.dictation.AudioImportState.start(graph, context, uri)
     }
     var query by remember { mutableStateOf("") }
     var shownRaw by remember { mutableStateOf<Set<String>>(emptySet()) }

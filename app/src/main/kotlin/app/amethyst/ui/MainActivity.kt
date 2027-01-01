@@ -324,7 +324,7 @@ class MainActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         val uri = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM) ?: return
         val graph = AmethystApp.graph(this)
-        graph.appScope.launch { app.amethyst.dictation.AudioImporter.import(graph, this@MainActivity, uri) }
+        app.amethyst.dictation.AudioImportState.start(graph, this, uri)
     }
 
     private fun takeAppPage(intent: Intent?) {
@@ -553,6 +553,12 @@ private fun AmethystScreens(
     val cleanupAccess = remember(graph, tester) { cleanupAccess { engineId -> open(Screen.EngineDetail(engineId)) } }
     val introductionCleanup = remember(graph, tester) { cleanupAccess(onOpenEngine = null) }
 
+    // Audio imported from anywhere (share sheet, Home, History) shows its progress here,
+    // over whatever screen is up; a finished import offers the way into History.
+    app.amethyst.dictation.AudioImporter.ImportProgressDialog(
+        onOpenHistory = { open(Screen.Page(SettingsPage.HISTORY)) },
+    )
+
     // Only for the introduction, and off the main thread: it loads the Whisper library to ask
     // about the CPU. Read once - memory and the CPU do not change.
     val phone by produceState<PhoneFacts?>(null, screen == Screen.Onboarding) {
@@ -668,7 +674,7 @@ private fun AmethystScreens(
                         onOpenHistory = { open(Screen.Page(SettingsPage.HISTORY)) },
                         onOpenPrompts = { open(Screen.Page(SettingsPage.PROMPTS)) },
                         onImportAudio = { uri ->
-                            graph.appScope.launch { app.amethyst.dictation.AudioImporter.import(graph, testContext, uri) }
+                            app.amethyst.dictation.AudioImportState.start(graph, testContext, uri)
                         },
                         onOpenActiveEngine = { open(Screen.EngineDetail(settings.activeEngineId)) },
                         onInstallLanguage = { onInstallLanguage(settings.activeEngine?.let(LanguageList::forDictation)) },

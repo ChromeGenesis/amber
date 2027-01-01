@@ -83,4 +83,11 @@
     <string name="history_export_note">Der Bericht enthält deine diktierten Texte und den Bereinigungsprompt. Kopiere oder teile ihn nur dorthin, wo diese Texte landen dürfen.</string>
     <string name="history_import">Audio importieren</string>
     <string name="home_import_summary">Eine Aufnahme aus einer Datei transkribieren</string>
+    <string name="import_stage_decoding">Audio wird dekodiert\u2026</string>
+    <string name="import_stage_cleaning">Wird bereinigt\u2026</string>
+    <string name="import_done_text">Das Transkript ist im Verlauf.</string>
+    <string name="import_view_history">Im Verlauf ansehen</string>
+    <string name="import_close">Schließen</string>
+    <string name="import_cancelled">Abgebrochen</string>
+    <string name="import_decode_failed">Die Audiodatei konnte nicht gelesen werden.</string>
 </resources>
