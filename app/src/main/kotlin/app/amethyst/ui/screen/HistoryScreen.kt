@@ -131,14 +131,15 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
         playback.durationMs = 0
     }
 
-    fun copy(entry: DictationEntry) {
+    fun copy(text: String) {
+        if (text.isBlank()) return
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-        val clip = ClipData.newPlainText("Amber", entry.text)
+        val clip = ClipData.newPlainText("Amber", text)
         clip.description.extras = PersistableBundle().apply {
             putBoolean("android.content.extra.IS_SENSITIVE", true)
         }
         clipboard.setPrimaryClip(clip)
-        Toast.makeText(context, R.string.history_status_copied, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, R.string.queue_ready_copied, Toast.LENGTH_SHORT).show()
     }
 
     /** Starts, pauses or seeks the entry's recording; [seek] is a 0..1 fraction. */
@@ -352,12 +353,8 @@ fun HistoryScreen(graph: Graph, modifier: Modifier = Modifier) {
                         onToggleSelect = { toggle(entry) },
                         playback = playback,
                         onPlay = { seek -> play(entry, seek) },
-                        onCopy = { copy(it) },
+                        onCopy = { text -> copy(text) },
                         onRemoveAudio = { removeAudioId = entry.id },
-                        onInsertRaw = {
-                            stopPlayback()
-                            scope.launch { graph.dictation.deliverQueued(entry, entry.rawText) }
-                        },
                         onRetry = {
                             if (entry.status == EntryStatus.DONE) stopPlayback()
                             scope.launch {
@@ -515,9 +512,8 @@ private fun HistoryEntryCard(
     onToggleSelect: () -> Unit,
     playback: HistoryPlayback,
     onPlay: (Float?) -> Unit,
-    onCopy: (DictationEntry) -> Unit,
+    onCopy: (String) -> Unit,
     onRemoveAudio: () -> Unit,
-    onInsertRaw: () -> Unit,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -569,6 +565,24 @@ private fun HistoryEntryCard(
                                 .background(AmberPalette.Elevated)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         )
+                        // Only shown with the text it copies, so the action is never a guess.
+                        TextButton(
+                            onClick = { onCopy(entry.rawText) },
+                            contentPadding = PaddingValues(start = 0.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        ) {
+                            Icon(
+                                AmberIcons.Copy,
+                                contentDescription = null,
+                                tint = AmberPalette.Primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(R.string.history_copy_raw),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AmberPalette.Primary,
+                            )
+                        }
                     }
                 }
             }
@@ -637,19 +651,8 @@ private fun HistoryEntryCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (entry.text.isNotBlank()) {
-                    IconButton(onClick = { onCopy(entry) }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = { onCopy(entry.text) }, modifier = Modifier.size(44.dp)) {
                         Icon(AmberIcons.Copy, contentDescription = stringResource(R.string.history_copy), tint = AmberPalette.Primary)
-                    }
-                }
-                // The text as recognized, back into its field (or onto the
-                // clipboard when the field is gone) - the undo of a cleanup
-                // the speaker did not want, without transcribing again.
-                if (entry.status == EntryStatus.DONE && entry.rawText.isNotBlank() && entry.rawText != entry.text) {
-                    IconButton(
-                        onClick = onInsertRaw,
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        Icon(AmberIcons.TextFields, contentDescription = stringResource(R.string.history_insert_raw), tint = AmberPalette.Primary)
                     }
                 }
                 if (entry.audioFile.isNotBlank()) {

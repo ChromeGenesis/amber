@@ -1,0 +1,1 @@
+- Die Chronik zeigt nicht mehr die unklare TT-Schaltfläche, die erkannten Text in ein altes Textfeld einfügen wollte. Unter "Wie erkannt anzeigen" kopiert jetzt ein klares "Erkannten Text kopieren" den ursprünglichen Text, und das Kopieren wird bestätigt.

@@ -1,0 +1,1 @@
+- History no longer shows the unclear TT button that tried to insert recognized text into an old text field. Under "Show as recognized", a clear "Copy recognized text" action now copies the original transcript, and copying shows a confirmation.
